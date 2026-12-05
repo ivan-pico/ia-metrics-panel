@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "currency": "USD",
+  "note": "Precios oficiales de Anthropic en USD. Modelos: USD por millón de tokens (API de primera parte, enrutado global). Planes: USD por persona y mes con pago mensual. Este fichero es la referencia para «Restaurar precios oficiales»; los valores en uso están en pricing.json.",
+  "models": {
+    "claude-fable-5-2": {"label": "Claude Fable 5.2", "input": 8, "output": 40, "cache_read": 0.2, "cache_write_5m": 10, "cache_write_1h": 16, "fast_multiplier": 2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-fable-5-1": {"label": "Claude Fable 5.1", "input": 10, "output": 50, "cache_read": 0.25, "cache_write_5m": 12.5, "cache_write_1h": 20, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-opus-5-5": {"label": "Claude Opus 5.5", "input": 4, "output": 20, "cache_read": 0.2, "cache_write_5m": 5, "cache_write_1h": 8, "fast_multiplier": 2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-opus-5": {"label": "Claude Opus 5", "input": 5, "output": 25, "cache_read": 0.5, "cache_write_5m": 6.25, "cache_write_1h": 10, "fast_multiplier": 2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-opus-4-8": {"label": "Claude Opus 4.8", "input": 5, "output": 25, "cache_read": 0.5, "cache_write_5m": 6.25, "cache_write_1h": 10, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-sonnet-5-5": {"label": "Claude Sonnet 5.5", "input": 2, "output": 10, "cache_read": 0.1, "cache_write_5m": 2.5, "cache_write_1h": 4, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-sonnet-5": {"label": "Claude Sonnet 5", "input": 2, "output": 10, "cache_read": 0.2, "cache_write_5m": 2.5, "cache_write_1h": 4, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-sonnet-4-6": {"label": "Claude Sonnet 4.6", "input": 3, "output": 15, "cache_read": 0.3, "cache_write_5m": 3.75, "cache_write_1h": 6, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-haiku-5-5": {"label": "Claude Haiku 5.5", "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write_5m": 0.125, "cache_write_1h": 0.2,
+      "long_context": {"threshold_tokens": 100000, "input": 0.5, "output": 2.5, "cache_read": 0.05, "cache_write_5m": 0.625, "cache_write_1h": 1},
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"},
+    "claude-haiku-4-5": {"label": "Claude Haiku 4.5", "input": 1, "output": 5, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2, "source": "https://platform.claude.com/docs/en/about-claude/pricing", "checked": "2026-12-05"}
+  },
+  "plans": {
+    "free": {"label": "Free", "monthly_usd": 0, "plus_api": false, "note": "Uso limitado.", "source": "https://claude.com/pricing", "checked": "2026-12-05"},
+    "pro": {"label": "Pro", "monthly_usd": 20, "plus_api": false, "note": "17 USD/mes con pago anual (200 USD por adelantado).", "source": "https://claude.com/pricing", "checked": "2026-12-05"},
+    "max": {"label": "Max", "monthly_usd": 100, "plus_api": false, "note": "5× el uso de Pro. Incluye 100 USD/mes en créditos de API.", "source": "https://claude.com/pricing", "checked": "2026-12-05"},
+    "ultra": {"label": "Ultra", "monthly_usd": 200, "plus_api": false, "note": "10× el uso semanal de Pro, sin límite de 5 horas. Incluye 200 USD/mes en créditos de API.", "source": "https://claude.com/pricing", "checked": "2026-12-05"},
+    "team_standard": {"label": "Team · estándar", "monthly_usd": 25, "plus_api": false, "note": "Por puesto. 20 USD/mes con pago anual. Equipos de 2 a 150.", "source": "https://claude.com/pricing", "checked": "2026-12-05"},
+    "team_premium": {"label": "Team · premium", "monthly_usd": 125, "plus_api": false, "note": "Por puesto, 5× el uso del estándar. 100 USD/mes con pago anual.", "source": "https://claude.com/pricing", "checked": "2026-12-05"},
+    "enterprise": {"label": "Enterprise", "monthly_usd": 20, "plus_api": true, "note": "20 USD por puesto y mes + impuestos, pago anual, mínimo 20 puestos, más el uso a precio de API.", "source": "https://claude.com/pricing", "checked": "2026-12-05"}
+  },
+  "plan_map": {"free": "free", "pro": "pro", "max": "max", "ultra": "ultra", "team": "team_standard", "enterprise": "enterprise"},
+  "users": {}
+}

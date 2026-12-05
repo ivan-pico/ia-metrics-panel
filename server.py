@@ -28,6 +28,8 @@ METRICS_FILE = DATA / "metrics.jsonl"
 USER_SETTINGS = Path.home() / ".claude" / "settings.json"
 SALT_FILE = DATA / ".salt"
 MANAGED_SETTINGS = Path("/etc/claude-code/managed-settings.json")
+PRICING_FILE = BASE / "pricing.json"
+PRICING_DEFAULTS = BASE / "pricing.defaults.json"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("IA_METRICS_PORT", "8765"))
 
@@ -163,7 +165,8 @@ def clean(attrs):
     return {k: v for k, v in attrs.items() if k not in PRIVATE_ATTRS}
 
 
-def parse_logs(path, users):
+def parse_logs(path, users, meta):
+    """meta: seudónimo → {plan, plan_ts, first}: plan detectado (anthropic.plan) y primer día visto."""
     requests, prompts, tools, errors = [], [], [], []
     for doc in iter_jsonl(path):
         for rl in doc.get("resourceLogs", []):
@@ -178,6 +181,11 @@ def parse_logs(path, users):
                     ts = dt.isoformat(timespec="seconds")
                     sid = a.get("session.id")
                     user = user_of(a, users)
+                    um = meta.setdefault(user, {"plan": None, "plan_ts": "", "first": ts[:10]})
+                    if ts[:10] < um["first"]:
+                        um["first"] = ts[:10]
+                    if a.get("anthropic.plan") and ts >= um["plan_ts"]:
+                        um["plan"], um["plan_ts"] = str(a.get("anthropic.plan")), ts
                     if name == "api_request":
                         requests.append({
                             "ts": ts,
@@ -186,7 +194,10 @@ def parse_logs(path, users):
                             "output": int(num(a.get("output_tokens"))),
                             "cache_read": int(num(a.get("cache_read_tokens"))),
                             "cache_creation": int(num(a.get("cache_creation_tokens"))),
-                            "cost": num(a.get("cost_usd")),
+                            # Desglose de escritura en caché por duración (None si no viene).
+                            "cache_5m": None if a.get("cache_creation_5m_tokens") is None else int(num(a.get("cache_creation_5m_tokens"))),
+                            "cache_1h": None if a.get("cache_creation_1h_tokens") is None else int(num(a.get("cache_creation_1h_tokens"))),
+                            "cost_cc": num(a.get("cost_usd")),
                             "duration_ms": num(a.get("duration_ms")),
                             "ttft_ms": num(a.get("ttft_ms"), None),
                             "session": sid,
@@ -303,12 +314,12 @@ def load_all():
     with _cache_lock:
         if _cache["key"] == key:
             return _cache["value"]
-        users = {}
-        requests, prompts, tools, errors = parse_logs(LOGS_FILE, users)
+        users, meta = {}, {}
+        requests, prompts, tools, errors = parse_logs(LOGS_FILE, users, meta)
         daily, by_user = parse_metrics(METRICS_FILE, users)
         value = {"requests": requests, "prompts": prompts, "tools": tools,
                  "errors": errors, "metrics_daily": daily, "metrics_daily_by_user": by_user,
-                 "users": users}
+                 "users": users, "meta": meta}
         _cache.update(key=key, value=value)
         return value
 
@@ -331,20 +342,51 @@ def api_data(qs):
     d_from = valid_day(qs.get("from", [None])[0])
     d_to = valid_day(qs.get("to", [None])[0])
     data = load_all()
-    filt = lambda rows: [r for r in rows if in_range(r["ts"], d_from, d_to)]
-    # Serie diaria completa (sin filtro) para la previsión.
-    all_daily = {}
+    pricing = load_pricing()
+    t_day = date.today().isoformat()
+    # Coste de cada consulta con la tabla de precios (se recalcula en cada petición:
+    # un cambio de precios se ve al momento sin volver a leer los ficheros).
+    meta = data["meta"]
+    modes = {u: user_billing(pricing, u, meta.get(u, {}).get("plan")) for u in data["users"]}
+    priced = []
     for r in data["requests"]:
-        d = all_daily.setdefault(r["ts"][:10], {"cost": 0.0, "requests": 0, "tokens": 0})
+        calc, fallback = price_request(pricing, r)
+        b = modes.get(r["user"]) or {"mode": "api", "plan": None}
+        plan = pricing["plans"].get(b["plan"] or "") or {}
+        billed = b["mode"] == "api" or bool(plan.get("plus_api"))
+        priced.append({**r, "cost": calc, "price_fallback": fallback, "billed_api": billed})
+    filt = lambda rows: [r for r in rows if in_range(r["ts"], d_from, d_to)]
+    reqs = filt(priced)
+
+    # Serie diaria completa (sin filtro de fechas) para la previsión, con todos los días
+    # desde el primero con datos hasta hoy: el coste real incluye la cuota de los días sin uso.
+    all_daily = {}
+    first_day = min((r["ts"][:10] for r in priced), default=None)
+    if first_day:
+        for dd in day_iter(first_day, max(t_day, first_day)):
+            all_daily[dd] = {"cost": 0.0, "cost_cc": 0.0, "real_cost": 0.0, "requests": 0, "tokens": 0}
+    for r in priced:
+        d = all_daily.setdefault(r["ts"][:10], {"cost": 0.0, "cost_cc": 0.0, "real_cost": 0.0, "requests": 0, "tokens": 0})
         d["cost"] += r["cost"]
+        d["cost_cc"] += r["cost_cc"]
+        if r["billed_api"]:
+            d["real_cost"] += r["cost"]
         d["requests"] += 1
         d["tokens"] += r["input"] + r["output"] + r["cache_read"] + r["cache_creation"]
+    for u, b in modes.items():
+        fee = daily_fee(pricing, b)
+        first = meta.get(u, {}).get("first")
+        if fee and first:
+            for dd, d in all_daily.items():
+                if dd >= first:
+                    d["real_cost"] += fee
+
     prompts = filt(data["prompts"])
     day_ok = lambda k: (d_from is None or k >= d_from) and (d_to is None or k <= d_to)
     return {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "range": {"from": d_from, "to": d_to},
-        "requests": filt(data["requests"]),
+        "requests": reqs,
         "prompts": prompts,
         "prompt_text_available": any(p["text"] for p in data["prompts"]),
         "tools": filt(data["tools"]),
@@ -354,9 +396,250 @@ def api_data(qs):
                                   for u, days in data["metrics_daily_by_user"].items()},
         # Seudónimo → identificador real (email si existe). Solo sale hacia 127.0.0.1.
         "users": data["users"],
+        "billing": billing_summary(pricing, modes, meta, reqs, filt(data["errors"]), d_from, d_to, t_day),
+        "pricing_meta": {
+            "unpriced_models": sorted({r["model"] for r in reqs if r["price_fallback"]}),
+            "plans": {k: {"label": v.get("label") or k, "monthly_usd": v.get("monthly_usd"), "plus_api": bool(v.get("plus_api"))}
+                      for k, v in pricing["plans"].items()},
+        },
         "all_daily": all_daily,
-        "first_day": min(all_daily) if all_daily else None,
+        "first_day": first_day,
     }
+
+
+def day_iter(d_from, d_to):
+    d, end = date.fromisoformat(d_from), date.fromisoformat(d_to)
+    while d <= end:
+        yield d.isoformat()
+        d = date.fromordinal(d.toordinal() + 1)
+
+
+# ------------------------------------------------------------------ precios y facturación
+PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
+MODEL_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._\-]{0,80}$")
+PLAN_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,40}$")
+PSEUDO_RE = re.compile(r"^usr-[0-9a-f]{8}$")
+_pricing_lock = threading.Lock()
+
+
+def read_json(path):
+    with path.open("r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def load_pricing():
+    """pricing.json en uso; si no existe, se crea a partir de pricing.defaults.json."""
+    with _pricing_lock:
+        if not PRICING_FILE.exists():
+            write_json_atomic(PRICING_FILE, read_json(PRICING_DEFAULTS), backup=False)
+        try:
+            doc = read_json(PRICING_FILE)
+            errs = validate_pricing(doc)
+            if errs:
+                raise ValueError("; ".join(errs))
+            return doc
+        except (OSError, ValueError) as e:  # fichero dañado: se usan los oficiales sin tocar el fichero
+            sys.stderr.write(f"pricing.json no válido ({e}); se usan los precios por defecto\n")
+            return read_json(PRICING_DEFAULTS)
+
+
+def write_json_atomic(path, doc, backup=True):
+    """Escritura atómica (fichero temporal + rename) con copia .bak del anterior."""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8") as fh:
+        json.dump(doc, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    if backup and path.exists():
+        shutil.copy2(path, path.with_suffix(path.suffix + ".bak"))
+    os.replace(tmp, path)
+
+
+def _price(v, where, errs, allow_null=True):
+    if v is None and allow_null:
+        return
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v < 0 or v > 1e6:
+        errs.append(f"{where}: debe ser un número ≥ 0" + (" o vacío" if allow_null else ""))
+
+
+def _text(v, where, errs, maxlen=300):
+    if v is not None and (not isinstance(v, str) or len(v) > maxlen):
+        errs.append(f"{where}: texto de hasta {maxlen} caracteres")
+
+
+def validate_pricing(doc):
+    errs = []
+    if not isinstance(doc, dict):
+        return ["el documento debe ser un objeto JSON"]
+    allowed_top = {"version", "currency", "note", "models", "plans", "plan_map", "users"}
+    for k in doc:
+        if k not in allowed_top:
+            errs.append(f"clave no permitida: {k}")
+    if doc.get("currency", "USD") != "USD":
+        errs.append("currency: solo se admite USD")
+    models, plans = doc.get("models"), doc.get("plans")
+    if not isinstance(models, dict) or not isinstance(plans, dict):
+        return errs + ["models y plans deben ser objetos"]
+    if len(models) > 200 or len(plans) > 50:
+        errs.append("demasiados modelos o planes")
+    for key, m in models.items():
+        w = f"models.{key}"
+        if not MODEL_KEY_RE.match(str(key)):
+            errs.append(f"{w}: id de modelo no válido")
+        if not isinstance(m, dict):
+            errs.append(f"{w}: debe ser un objeto"); continue
+        for k in m:
+            if k not in (*PRICE_FIELDS, "label", "source", "checked", "fast_multiplier", "long_context"):
+                errs.append(f"{w}.{k}: clave no permitida")
+        for f in PRICE_FIELDS:
+            _price(m.get(f), f"{w}.{f}", errs)
+        fm = m.get("fast_multiplier")
+        if fm is not None:
+            _price(fm, f"{w}.fast_multiplier", errs)
+            if isinstance(fm, (int, float)) and not isinstance(fm, bool) and fm < 1:
+                errs.append(f"{w}.fast_multiplier: debe ser ≥ 1")
+        lc = m.get("long_context")
+        if lc is not None:
+            if not isinstance(lc, dict):
+                errs.append(f"{w}.long_context: debe ser un objeto")
+            else:
+                th = lc.get("threshold_tokens")
+                if isinstance(th, bool) or not isinstance(th, int) or th <= 0:
+                    errs.append(f"{w}.long_context.threshold_tokens: entero > 0")
+                for f in PRICE_FIELDS:
+                    _price(lc.get(f), f"{w}.long_context.{f}", errs)
+                for k in lc:
+                    if k not in (*PRICE_FIELDS, "threshold_tokens"):
+                        errs.append(f"{w}.long_context.{k}: clave no permitida")
+        for f in ("label", "source", "checked"):
+            _text(m.get(f), f"{w}.{f}", errs)
+    for key, p in plans.items():
+        w = f"plans.{key}"
+        if not PLAN_KEY_RE.match(str(key)):
+            errs.append(f"{w}: id de plan no válido")
+        if not isinstance(p, dict):
+            errs.append(f"{w}: debe ser un objeto"); continue
+        for k in p:
+            if k not in ("label", "monthly_usd", "plus_api", "note", "source", "checked"):
+                errs.append(f"{w}.{k}: clave no permitida")
+        _price(p.get("monthly_usd"), f"{w}.monthly_usd", errs)
+        if not isinstance(p.get("plus_api", False), bool):
+            errs.append(f"{w}.plus_api: true o false")
+        for f in ("label", "note", "source", "checked"):
+            _text(p.get(f), f"{w}.{f}", errs)
+    pm = doc.get("plan_map", {})
+    if not isinstance(pm, dict) or any(not isinstance(v, str) for v in pm.values()):
+        errs.append("plan_map: objeto plan detectado → id de plan")
+    users = doc.get("users", {})
+    if not isinstance(users, dict):
+        errs.append("users: debe ser un objeto")
+    else:
+        if len(users) > 5000:
+            errs.append("users: demasiados usuarios")
+        for u, b in users.items():
+            w = f"users.{u}"
+            if not PSEUDO_RE.match(str(u)):
+                errs.append(f"{w}: solo seudónimos usr-xxxxxxxx (nunca emails)")
+            if not isinstance(b, dict) or b.get("mode") not in ("api", "subscription"):
+                errs.append(f"{w}.mode: api o subscription"); continue
+            if b.get("mode") == "subscription" and b.get("plan") not in plans:
+                errs.append(f"{w}.plan: debe ser uno de los planes definidos")
+            for k in b:
+                if k not in ("mode", "plan"):
+                    errs.append(f"{w}.{k}: clave no permitida")
+    return errs
+
+
+def price_request(pricing, r):
+    """Coste USD de una consulta con la tabla. Devuelve (coste, usó_cost_usd_de_Claude_Code)."""
+    m = pricing["models"].get(r["model"])
+    if not m:
+        return r["cost_cc"], True
+    tier = m
+    lc = m.get("long_context")
+    prompt_tokens = r["input"] + r["cache_read"] + r["cache_creation"]
+    if lc and prompt_tokens > lc.get("threshold_tokens", 0):
+        tier = lc
+    if any(tier.get(f) is None for f in PRICE_FIELDS):
+        return r["cost_cc"], True  # precio sin confirmar
+    if r.get("cache_5m") is not None or r.get("cache_1h") is not None:
+        c5, c1 = r.get("cache_5m") or 0, r.get("cache_1h") or 0
+    else:
+        c5, c1 = r["cache_creation"], 0
+    cost = (r["input"] * tier["input"] + r["output"] * tier["output"] + r["cache_read"] * tier["cache_read"]
+            + c5 * tier["cache_write_5m"] + c1 * tier["cache_write_1h"]) / 1e6
+    if r.get("speed") == "fast":
+        cost *= m.get("fast_multiplier") or 1
+    return cost, False
+
+
+def user_billing(pricing, user, detected):
+    """Modo de facturación de un usuario: el guardado en pricing.json o el deducido de anthropic.plan."""
+    saved = pricing.get("users", {}).get(user)
+    if saved:
+        return {"mode": saved["mode"], "plan": saved.get("plan") if saved["mode"] == "subscription" else None,
+                "source": "manual", "detected": detected}
+    plan = pricing.get("plan_map", {}).get(str(detected or "").lower())
+    if plan and plan in pricing["plans"]:
+        return {"mode": "subscription", "plan": plan, "source": "detectado", "detected": detected}
+    return {"mode": "api", "plan": None, "source": "por defecto", "detected": detected}
+
+
+def daily_fee(pricing, b):
+    """Cuota diaria en USD: mensual × 12 / 365 (0 si el usuario paga por API)."""
+    if b["mode"] != "subscription":
+        return 0.0
+    return num((pricing["plans"].get(b["plan"]) or {}).get("monthly_usd")) * 12 / 365
+
+
+def billing_summary(pricing, modes, meta, reqs, errors, d_from, d_to, t_day):
+    """Coste real por usuario en el rango: cuota prorrateada (suscripción) o consumo (API)."""
+    out, tot = {}, {"real_cost": 0.0, "api_value": 0.0, "cost_cc": 0.0, "subscription": 0.0, "api_billed": 0.0}
+    by_user = {}
+    for r in reqs:
+        by_user.setdefault(r["user"], []).append(r)
+    rl = {}
+    for e in errors:
+        if str(e.get("status")) == "429":
+            rl[e["user"]] = rl.get(e["user"], 0) + 1
+    for u, b in modes.items():
+        rs = by_user.get(u, [])
+        first = meta.get(u, {}).get("first")
+        start = max(x for x in (d_from, first) if x) if (d_from or first) else None
+        end = min(x for x in (d_to, t_day) if x)
+        days = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1 if start and start <= end else 0
+        fee_day = daily_fee(pricing, b)
+        sub = fee_day * days
+        api_value = sum(r["cost"] for r in rs)
+        api_billed = sum(r["cost"] for r in rs if r["billed_api"])
+        real = sub + api_billed
+        if not rs and not sub:
+            continue
+        plan = pricing["plans"].get(b["plan"] or "") or {}
+        out[u] = {**b, "plan_label": plan.get("label"), "monthly_usd": plan.get("monthly_usd"),
+                  "plus_api": bool(plan.get("plus_api")), "days_billed": days,
+                  "subscription_cost": sub, "api_value": api_value, "api_billed": api_billed,
+                  "cost_cc": sum(r["cost_cc"] for r in rs), "real_cost": real,
+                  "rate_limited": rl.get(u, 0)}
+        tot["real_cost"] += real
+        tot["api_value"] += api_value
+        tot["cost_cc"] += out[u]["cost_cc"]
+        tot["subscription"] += sub
+        tot["api_billed"] += api_billed
+    return {"users": out, "totals": tot,
+            "method": "Cuota mensual × 12 / 365 por cada día del rango desde el primer día con datos del usuario hasta hoy; "
+                      "uso por API al precio de la tabla."}
+
+
+def pricing_payload():
+    data = load_all()
+    detected = {u: m.get("plan") for u, m in data["meta"].items()}
+    pricing = load_pricing()
+    seen_models = sorted({r["model"] for r in data["requests"]})
+    return {"pricing": pricing, "defaults": read_json(PRICING_DEFAULTS), "detected_plans": detected,
+            "users": data["users"], "seen_models": seen_models,
+            "billing": {u: user_billing(pricing, u, p) for u, p in detected.items()}}
 
 
 # ------------------------------------------------------------------ colector
@@ -510,6 +793,8 @@ class Handler(SimpleHTTPRequestHandler):
                     tail = 100
                 code, out, err = compose(["logs", "--no-color", "--tail", str(tail)], timeout=20)
                 return self.send_json({"ok": code == 0, "logs": out or err})
+            if u.path == "/api/pricing":
+                return self.send_json(pricing_payload())
             if u.path == "/api/settings":
                 return self.send_json({"user": read_settings(USER_SETTINGS),
                                        "managed": read_settings(MANAGED_SETTINGS)})
@@ -518,6 +803,32 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001 - la API nunca debe tumbar el servidor
             return self.send_json({"error": str(e)}, HTTPStatus.INTERNAL_SERVER_ERROR)
         return super().do_GET()
+
+    def do_PUT(self):
+        if not self.local_request():
+            return self.send_json({"error": "origen no permitido"}, HTTPStatus.FORBIDDEN)
+        if urlparse(self.path).path != "/api/pricing":
+            return self.send_json({"error": "no encontrado"}, HTTPStatus.NOT_FOUND)
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+        if ctype != "application/json":
+            return self.send_json({"error": "Content-Type debe ser application/json"}, HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length <= 0 or length > 512 * 1024:
+            return self.send_json({"error": "cuerpo vacío o demasiado grande"}, HTTPStatus.BAD_REQUEST)
+        try:
+            doc = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return self.send_json({"error": "JSON no válido"}, HTTPStatus.BAD_REQUEST)
+        errs = validate_pricing(doc)
+        if errs:
+            return self.send_json({"error": "Datos no válidos", "details": errs[:30]}, HTTPStatus.BAD_REQUEST)
+        doc["currency"] = "USD"
+        with _pricing_lock:
+            write_json_atomic(PRICING_FILE, doc)
+        return self.send_json({"ok": True, **pricing_payload()})
 
     def do_POST(self):
         if not self.local_request():
