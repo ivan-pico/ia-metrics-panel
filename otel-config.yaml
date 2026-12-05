@@ -1,0 +1,11 @@
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+exporters:
+  file/metrics: { path: /data/metrics.jsonl, append: true }
+  file/logs: { path: /data/logs.jsonl, append: true }
+service:
+  pipelines:
+    metrics: { receivers: [otlp], exporters: [file/metrics] }
+    logs: { receivers: [otlp], exporters: [file/logs] }

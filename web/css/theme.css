@@ -1,0 +1,122 @@
+/* ==========================================================================
+   theme.css — Tokens de diseño del panel. Cambia aquí colores, tipografía,
+   radios y espaciado; app.css solo usa estas variables.
+   Paleta de datos: paleta de referencia validada (CVD-safe en orden fijo).
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Tipografía */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, monospace;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.5rem;
+  --fs-hero: 2rem;
+
+  /* Espaciado y forma */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --sidebar-w: 232px;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+
+  /* Superficies y tinta */
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --surface-2: #f3f3f3;
+  --text: #191919;
+  --text-2: #666666;
+  --border: rgba(11,11,11,0.10);
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --hover: rgba(11,11,11,0.05);
+  --accent: #257de0;
+  --accent-ink: #ffffff;
+  --focus: #257de0;
+  --success-text: #006c10;
+
+  /* Series categóricas (orden fijo, nunca ciclar) */
+  --series-1: #257de0; /* azul */
+  --series-2: #f47230; /* naranja */
+  --series-3: #00b894; /* aqua */
+  --series-4: #f2a600; /* amarillo */
+  --series-5: #ee7fac; /* magenta */
+  --series-6: #008a17; /* verde */
+  --series-7: #6a4ce2; /* violeta */
+  --series-8: #ec4647; /* rojo */
+  --series-other: #9c9c9c;
+
+  /* Secuencial (azul, claro → oscuro) para heatmaps */
+  --seq-0: #f3f3f3;
+  --seq-1: #cce3fd;
+  --seq-2: #9dc8f7;
+  --seq-3: #6aabf1;
+  --seq-4: #338ced;
+  --seq-5: #2370cd;
+  --seq-6: #1757ac;
+  --seq-7: #0e3d7e;
+
+  /* Estado (reservados; siempre con icono + texto) */
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+}
+
+/* Oscuro por preferencia del sistema (salvo que el usuario fuerce claro) */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --surface-2: #222222;
+    --text: #efefef;
+    --text-2: #9c9c9c;
+    --border: rgba(255,255,255,0.10);
+    --grid: #303030;
+    --axis: #474747;
+    --hover: rgba(255,255,255,0.06);
+    --accent: #338ced;
+    --focus: #519ced;
+    --success-text: #53c556;
+    --shadow: none;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+    --series-other: #6f6f6f;
+    --seq-0: #222222; --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #1b64be;
+    --seq-4: #2370cd; --seq-5: #338ced; --seq-6: #6aabf1; --seq-7: #b6d5f8;
+  }
+}
+
+/* Oscuro forzado con el conmutador */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface: #191919;
+  --surface-2: #222222;
+  --text: #efefef;
+  --text-2: #9c9c9c;
+  --border: rgba(255,255,255,0.10);
+  --grid: #303030;
+  --axis: #474747;
+  --hover: rgba(255,255,255,0.06);
+  --accent: #338ced;
+  --focus: #519ced;
+  --success-text: #53c556;
+  --shadow: none;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+  --series-other: #6f6f6f;
+  --seq-0: #222222; --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #1b64be;
+  --seq-4: #2370cd; --seq-5: #338ced; --seq-6: #6aabf1; --seq-7: #b6d5f8;
+}

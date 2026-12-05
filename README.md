@@ -1,0 +1,50 @@
+# ia-metrics · Panel de uso de IA (Claude Code)
+
+Piloto local para medir el uso de Claude Code mediante OpenTelemetry y presentarlo en un panel web.
+
+## Componentes
+
+| Archivo | Qué hace |
+|---|---|
+| `docker-compose.yml`, `otel-config.yaml` | Colector OpenTelemetry (gRPC en `127.0.0.1:4317`) que escribe en `data/*.jsonl` |
+| `server.py` | Servidor local sin dependencias (Python stdlib): sirve `web/` y la API JSON |
+| `web/` | Panel estático: `css/theme.css` (tokens de diseño), `css/app.css` (layout), `js/` (módulos ES) |
+| `resumen.sh` | Resumen rápido por terminal |
+
+## Uso
+
+```bash
+docker compose up -d     # colector
+./run.sh                 # panel → http://127.0.0.1:8765/
+```
+
+Claude Code debe tener la telemetría activada en `~/.claude/settings.json` (la sección **Configuración** del panel genera el bloque para pegar).
+
+## Secciones
+
+- **Resumen**: KPIs (consultas, coste, tokens, caché, latencia, TTFT, sesiones, tiempo activo, líneas) y evolución diaria.
+- **Análisis extendido**: filtros por modelo/origen/sesión, desglose por modelo, latencias, coste por sesión, heatmap hora × día, herramientas, tabla de consultas exportable a CSV.
+- **Previsión**: histórico + proyección lineal con banda del 80 %, cierre de mes/año.
+- **Prompts** (experimental): nube semántica, temas y palabras más usadas. Requiere `OTEL_LOG_USER_PROMPTS=1`.
+- **Colector**: estado, arrancar/pausar/reanudar/parar/reiniciar, rotar datos (se archivan en `data/archive/`, nunca se borran) y logs.
+- **Configuración**: settings actual (solo lectura) y generador de configuración de usuario o gestionada.
+
+## API
+
+| Método | Ruta |
+|---|---|
+| GET | `/api/data?from=YYYY-MM-DD&to=YYYY-MM-DD` |
+| GET | `/api/collector/status`, `/api/collector/logs?tail=N` |
+| POST | `/api/collector/{start,stop,pause,unpause,restart,rotate}` |
+| GET | `/api/settings` |
+
+## Privacidad
+
+- El servidor solo escucha en `127.0.0.1` y rechaza peticiones con `Host`/`Origin` ajenos.
+- La API elimina email, IDs de cuenta, de organización y de usuario antes de enviar datos al navegador.
+- Los valores con nombre de secreto en settings se muestran ocultos. El panel nunca escribe `settings.json`.
+- Los ficheros de `data/` sí contienen identificadores de la cuenta de `<usuario>`: no los compartas sin seudonimizar.
+
+## Estilo
+
+Cambia colores, tipografía, radios y espaciado en `web/css/theme.css` (tema claro y oscuro). La paleta de series está validada para daltonismo en su orden; si la cambias, mantén el orden o vuelve a validarla.

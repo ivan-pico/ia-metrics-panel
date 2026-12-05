@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Métricas de IA · Claude Code</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M8 22V14M14 22V9M20 22V16M26 22V12' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/users.css">
+  <link rel="stylesheet" href="css/docs.css">
+  <script>
+    // Aplica el tema guardado antes de pintar, para evitar parpadeo.
+    try { const t = localStorage.getItem("iam.theme"); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+  </script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Secciones">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">IA</div>
+      <div>Métricas de IA<small>Claude Code · OpenTelemetry</small></div>
+    </div>
+    <nav id="nav"></nav>
+    <div class="sidebar-foot">
+      <button class="btn" id="theme-toggle" type="button" aria-label="Cambiar tema">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <span>Tema</span>
+      </button>
+      <span id="generated-at"></span>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h1 id="view-title">Resumen</h1>
+      <div class="segmented" id="presets" role="group" aria-label="Periodo">
+        <button type="button" data-preset="1d">1 día</button>
+        <button type="button" data-preset="7d">1 semana</button>
+        <button type="button" data-preset="28d">28 días</button>
+        <button type="button" data-preset="90d">90 días</button>
+        <button type="button" data-preset="ytd">Año actual</button>
+      </div>
+      <label class="field">Desde <input type="date" id="date-from"></label>
+      <label class="field">Hasta <input type="date" id="date-to"></label>
+      <button class="btn primary" id="refresh" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        Refrescar
+      </button>
+      <span class="spacer"></span>
+      <span class="status-pill" id="collector-pill" title="Estado del colector"><span class="dot"></span><span>Colector…</span></span>
+    </header>
+
+    <main class="content" id="content" tabindex="-1"></main>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+
+<dialog class="modal" id="modal">
+  <form method="dialog">
+    <div class="modal-body">
+      <h3 id="modal-title"></h3>
+      <p id="modal-text"></p>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" value="cancel" type="submit">Cancelar</button>
+      <button class="btn primary" value="ok" type="submit" id="modal-ok">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
