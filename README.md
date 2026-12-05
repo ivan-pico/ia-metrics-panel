@@ -48,3 +48,11 @@ Claude Code debe tener la telemetría activada en `~/.claude/settings.json` (la 
 ## Estilo
 
 Cambia colores, tipografía, radios y espaciado en `web/css/theme.css` (tema claro y oscuro). La paleta de series está validada para daltonismo en su orden; si la cambias, mantén el orden o vuelve a validarla.
+
+## Precios y facturación
+
+- `pricing.defaults.json`: precios oficiales de Anthropic en USD (modelos por millón de tokens y cuotas de los planes), con fuente y fecha de consulta.
+- `pricing.json`: tabla en uso. Se edita desde **Ajustes** (o a mano) y la valida `PUT /api/pricing`; cada guardado deja copia en `pricing.json.bak`.
+- **Valor equivalente API**: tokens × tabla de precios. Si un modelo no tiene precio, se usa el `cost_usd` de Claude Code.
+- **Coste real**: cuota del plan prorrateada (mensual × 12 / 365 por día, desde el primer día con datos del usuario) o, si paga por API, el valor de sus consultas.
+- El modo de cada usuario se deduce de `anthropic.plan` y se puede fijar en Ajustes. En `pricing.json` solo se guardan seudónimos, nunca emails.
