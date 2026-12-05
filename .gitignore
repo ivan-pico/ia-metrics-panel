@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 *.log
 .server.pid
+pricing.json.bak
+*.tmp

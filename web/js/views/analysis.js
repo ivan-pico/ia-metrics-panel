@@ -2,7 +2,7 @@
 import { h, fmt, sum, mean, percentile, groupBy, entityColor, shortId } from "../util.js";
 import { barChart, hBars, heatmap, chartCard } from "../charts.js";
 import { dataTable } from "../table.js";
-import { noData, tokTotal } from "./shared.js";
+import { noData, tokTotal, infoTip } from "./shared.js";
 import { displayUser } from "../prefs.js";
 
 const LAT_BUCKETS = [[0, 1000, "<1 s"], [1000, 2000, "1–2 s"], [2000, 5000, "2–5 s"], [5000, 10000, "5–10 s"], [10000, 20000, "10–20 s"], [20000, 40000, "20–40 s"], [40000, 60000, "40–60 s"], [60000, Infinity, "≥60 s"]];
@@ -77,7 +77,7 @@ export default {
       columns: [
         { key: "model", label: "Modelo", format: (v) => h("span", {}, h("i", { class: "swatch", style: { background: entityColor("model", v) } }), v) },
         { key: "n", label: "Consultas", num: true, format: fmt.int },
-        { key: "cost", label: "Coste", num: true, format: fmt.usd },
+        { key: "cost", label: "Valor API", num: true, format: fmt.usd },
         { key: "input", label: "Tok. entrada", num: true, format: fmt.compact },
         { key: "output", label: "Tok. salida", num: true, format: fmt.compact },
         { key: "cache", label: "Caché leída", num: true, format: fmt.compact },
@@ -104,18 +104,18 @@ export default {
     }));
 
     const charts = h("div", { class: "grid two" },
-      chartCard({ title: "Coste por modelo", subtitle: "USD estimados",
+      chartCard({ title: "Coste por modelo", subtitle: "Valor equivalente API (USD)",
         render: (el) => hBars(el, byModel.map((m) => ({ label: m.model, value: m.cost, color: entityColor("model", m.model), sub: `${m.n} consultas` })), { valueFmt: fmt.usd }),
-        table: () => ({ columns: [{ label: "Modelo" }, { label: "Coste", num: true }], rows: byModel.map((m) => [m.model, fmt.usd(m.cost)]) }) }),
+        table: () => ({ columns: [{ label: "Modelo" }, { label: "Valor API", num: true }], rows: byModel.map((m) => [m.model, fmt.usd(m.cost)]) }) }),
       chartCard({ title: "Consultas por origen", subtitle: "query_source: main = conversación, auxiliary = tareas internas, agentes…",
         render: (el) => hBars(el, bySource, { valueFmt: fmt.int }),
-        table: () => ({ columns: [{ label: "Origen" }, { label: "Consultas", num: true }, { label: "Coste" }], rows: bySource.map((s) => [s.label, fmt.int(s.value), s.sub]) }) }),
+        table: () => ({ columns: [{ label: "Origen" }, { label: "Consultas", num: true }, { label: "Valor API" }], rows: bySource.map((s) => [s.label, fmt.int(s.value), s.sub]) }) }),
       chartCard({ title: "Distribución de latencias", subtitle: "Duración total de cada petición",
         render: (el) => barChart(el, { labels: LAT_BUCKETS.map((b) => b[2]), series: [{ name: "Consultas", color: "var(--series-1)", values: latCounts }], labelFmt: (x) => x, tipTitle: (x) => `Latencia ${x}`, yFmt: fmt.int }),
         table: () => ({ columns: [{ label: "Rango" }, { label: "Consultas", num: true }], rows: LAT_BUCKETS.map((b, i) => [b[2], fmt.int(latCounts[i])]) }) }),
-      chartCard({ title: "Coste por sesión", subtitle: "Las 12 sesiones más caras",
+      chartCard({ title: "Coste por sesión", subtitle: "Valor equivalente API de las 12 sesiones más caras",
         render: (el) => hBars(el, bySession, { valueFmt: fmt.usd }),
-        table: () => ({ columns: [{ label: "Sesión" }, { label: "Coste", num: true }, { label: "Consultas" }], rows: bySession.sort((a, b) => b.value - a.value).map((s) => [s.label, fmt.usd(s.value), s.sub]) }) }),
+        table: () => ({ columns: [{ label: "Sesión" }, { label: "Valor API", num: true }, { label: "Consultas" }], rows: bySession.sort((a, b) => b.value - a.value).map((s) => [s.label, fmt.usd(s.value), s.sub]) }) }),
     );
     const heat = chartCard({ title: "Actividad por hora y día de la semana", subtitle: "Número de consultas (hora local)",
       render: (el) => heatmap(el, matrix),
@@ -140,7 +140,9 @@ export default {
           { key: "cache_read", label: "Caché leída", num: true, format: fmt.int },
           { key: "cache_creation", label: "Caché escrita", num: true, format: fmt.int },
           { key: "total", label: "Tokens total", num: true, value: tokTotal, format: fmt.int },
-          { key: "cost", label: "Coste", num: true, format: fmt.usd },
+          { key: "cost", label: "Valor API", num: true, format: fmt.usd },
+          { key: "cost_cc", label: "Coste (Claude Code)", num: true, format: fmt.usd },
+          { key: "priceSrc", label: "Precio", value: (r) => (r.price_fallback ? "Claude Code" : "Tabla") },
           { key: "duration_ms", label: "Duración", num: true, format: fmt.ms },
           { key: "ttft_ms", label: "TTFT", num: true, format: fmt.ms },
         ],
@@ -154,7 +156,15 @@ export default {
         { key: "status", label: "Código" }, { key: "error", label: "Error" }, { key: "duration_ms", label: "Duración", num: true, format: fmt.ms },
       ] })) : null;
 
-    const summary = h("p", { class: "badge", text: `${fmt.int(reqs.length)} consultas · ${fmt.usd(sum(reqs, (r) => r.cost))}` });
+    // Coste real: solo con todos los datos o filtrando por usuario (la cuota no se reparte por modelo, origen o sesión).
+    const bu = d.billing?.users || {};
+    const realCost = f.model || f.source || f.session ? null
+      : f.user ? bu[f.user]?.real_cost ?? sum(reqs, (r) => r.cost)
+      : d.billing?.totals?.real_cost;
+    const summary = h("p", { class: "summary-line" },
+      h("span", { class: "badge", text: `${fmt.int(reqs.length)} consultas` }), " ",
+      h("span", { class: "badge", text: `Valor API ${fmt.usd(sum(reqs, (r) => r.cost))}` }), infoTip("valor-api"), " ",
+      h("span", { class: "badge", text: realCost == null ? "Coste real: — (no se reparte por modelo, origen o sesión)" : `Coste real ${fmt.usd(realCost)}` }), infoTip("coste-real"));
     return [head, h("div", { class: "card" }, filters, chip ? h("div", { class: "chips" }, chip) : null, summary),
       h("section", { class: "card" }, h("div", { class: "card-head" }, h("h3", { text: "Desglose por modelo" })), modelTable),
       charts, heat, toolCard, detail, errors].filter(Boolean);

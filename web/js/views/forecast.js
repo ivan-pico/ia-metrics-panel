@@ -1,14 +1,21 @@
 // Previsión: histórico diario + proyección lineal con banda de incertidumbre.
 import { h, fmt, today, addDays, dayRange, linreg, movingAvg, sum, mean } from "../util.js";
 import { lineChart, chartCard } from "../charts.js";
-import { kpi } from "./shared.js";
+import { kpi, infoTip } from "./shared.js";
 
 const METRICS = {
-  cost: { label: "Coste (USD)", fmt: fmt.usd, key: "cost" },
+  real: { label: "Coste real", fmt: fmt.usd, key: "real_cost", info: "coste-real" },
+  cost: { label: "Valor API", fmt: fmt.usd, key: "cost", info: "valor-api" },
   tokens: { label: "Tokens", fmt: fmt.compact, key: "tokens" },
   requests: { label: "Consultas", fmt: fmt.int, key: "requests" },
 };
 const Z80 = 1.2816; // intervalo de predicción ~80 %
+
+/** Añade la «i» al título de una tarjeta de gráfico. */
+function withInfoTitle(card, id) {
+  card.querySelector(".card-head h3")?.append(" ", infoTip(id));
+  return card;
+}
 
 export default {
   id: "forecast",
@@ -17,7 +24,8 @@ export default {
     const d = ctx.data;
     if (!d) return h("p", { text: "Cargando…" });
     const st = ctx.state;
-    st.fcMetric ||= "cost";
+    st.fcMetric ||= "real";
+    if (!METRICS[st.fcMetric]) st.fcMetric = "real";
     st.fcHorizon ||= 30;
     st.fcHistory ||= 90;
     const M = METRICS[st.fcMetric];
@@ -81,29 +89,29 @@ export default {
         h("p", { text: "La proyección es orientativa; gana fiabilidad a partir de 2–4 semanas de uso real." }))) : null;
 
     const kpis = h("div", { class: "grid kpis" },
-      kpi("Mes en curso", M.fmt(mtd), "acumulado hasta hoy"),
-      kpi("Cierre de mes previsto", M.fmt(mtd + sumReg(restMonth)), `${restMonth.length} días restantes`),
+      kpi("Mes en curso", M.fmt(mtd), "acumulado hasta hoy", M.info),
+      kpi("Cierre de mes previsto", M.fmt(mtd + sumReg(restMonth)), `${restMonth.length} días restantes`, "prevision"),
       kpi("Próximos 30 días", M.fmt(next30), `tendencia ${reg.b >= 0 ? "+" : "−"}${M.fmt(Math.abs(reg.b))}/día`),
       kpi("Cierre de año previsto", M.fmt(ytd + sumReg(restYear)), `acumulado año ${M.fmt(ytd)}`),
       kpi("Ritmo mensual actual", M.fmt(pace7 * 30), `media 7 d: ${M.fmt(pace7)}/día`),
     );
 
     const series = [
-      { name: "Real (diario)", color: "var(--series-1)", values: actual, width: 1.5 },
+      { name: "Histórico (diario)", color: "var(--series-1)", values: actual, width: 1.5 },
       { name: "Media móvil 7 d", color: "var(--series-2)", values: maSeries },
       { name: "Tendencia (regresión)", color: "var(--text-2)", values: trend, width: 1, dash: true },
       { name: "Previsión", color: "var(--series-1)", values: proj, dash: true },
     ];
-    const chart = chartCard({
+    const chart = withInfoTitle(chartCard({
       title: `${M.label}: pasado, presente y futuro`,
       subtitle: `Histórico de ${n} días · proyección a ${st.fcHorizon} días · banda ≈ 80 %`,
       render: (el) => lineChart(el, { labels, series, band: { lower, upper, color: "var(--series-1)", name: "Intervalo 80 %" }, markerIndex: n - 1, yFmt: M.fmt, height: 300, left: 64 }),
       table: () => ({
-        columns: [{ label: "Día" }, { label: "Real", num: true }, { label: "Media 7 d", num: true }, { label: "Previsión", num: true }, { label: "Intervalo 80 %", num: true }],
+        columns: [{ label: "Día" }, { label: "Histórico", num: true }, { label: "Media 7 d", num: true }, { label: "Previsión", num: true }, { label: "Intervalo 80 %", num: true }],
         rows: labels.map((dd, i) => [dd, actual[i] == null ? "" : M.fmt(actual[i]), maSeries[i] == null ? "" : M.fmt(maSeries[i]),
           i >= n ? M.fmt(proj[i]) : "", i >= n ? `${M.fmt(lower[i])} – ${M.fmt(upper[i])}` : ""]),
       }),
-    });
+    }), M.info || "prevision");
 
     const cumul = (() => {
       let acc = 0;
@@ -116,7 +124,7 @@ export default {
     const cumChart = chartCard({
       title: "Acumulado", subtitle: "Suma desde el inicio del histórico mostrado",
       render: (el) => lineChart(el, { labels, series: [
-        { name: "Acumulado real", color: "var(--series-1)", values: cumul.actual },
+        { name: "Acumulado histórico", color: "var(--series-1)", values: cumul.actual },
         { name: "Acumulado previsto", color: "var(--series-1)", values: cumul.proj, dash: true },
       ], markerIndex: n - 1, yFmt: M.fmt, height: 220, left: 64 }),
       table: () => ({ columns: [{ label: "Día" }, { label: "Acumulado", num: true }], rows: labels.map((dd, i) => [dd, M.fmt(cumul.actual[i] ?? cumul.proj[i])]) }),
@@ -126,7 +134,9 @@ export default {
       h("p", { style: { margin: 0, fontSize: "var(--fs-sm)", color: "var(--text-2)" } },
         "Regresión lineal por mínimos cuadrados sobre el valor diario del histórico elegido (los días sin uso cuentan como 0). ",
         "La banda es un intervalo de predicción aproximado del 80 % basado en el error residual. ",
-        "El coste es el estimado por Claude Code a precio de API; con planes de suscripción no equivale a lo facturado."));
+        "Valor API: tokens × tabla de precios de Ajustes. ",
+        "Coste real: cuota de suscripción prorrateada cada día (también los días sin uso) más el consumo de quien paga por API. ",
+        "Por eso, con solo suscripciones, el coste real previsto es casi plano.", " ", infoTip("prevision")));
 
     return [head, controls, warn, kpis, chart, cumChart, method].filter(Boolean);
   },

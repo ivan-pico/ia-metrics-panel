@@ -135,19 +135,128 @@ export const CONCEPTS = [
 
   // ---------------------------------------------------------------- Coste y tokens
   {
-    id: "coste", section: "coste", term: "Coste estimado",
-    short: "Suma del coste en USD que Claude Code calcula para cada consulta (cost_usd) a precio de API. Con suscripción no es lo que se factura.",
+    id: "coste", section: "coste", term: "Coste",
+    short: "El panel distingue el valor equivalente API (tokens × tabla de precios) del coste real (lo que se paga: cuota de suscripción o consumo por API).",
     body: [
-      { p: "Cada evento api_request incluye cost_usd: el coste que Claude Code estima para esa llamada según los tokens usados y la tarifa pública del modelo." },
-      { h: "Cómo se calcula" },
-      { p: "Se suman los cost_usd de las consultas del rango. El dato secundario es el coste medio por consulta." },
-      { h: "Cómo interpretarlo" },
+      { p: "Cada evento api_request trae los tokens de la consulta (entrada, salida, lectura y escritura de caché) y cost_usd, el coste que estima Claude Code. El panel calcula su propio coste con la tabla de precios de Ajustes y lo usa en todas las vistas." },
+      { h: "Dos cifras distintas" },
       { list: [
-        "Con facturación por API (consola de Anthropic, Bedrock, Vertex) es una buena aproximación del gasto.",
-        "Con un plan de suscripción (Pro, Max, Team, Enterprise) no es lo que se paga: indica cuánto costaría ese uso a precio de API. Sirve para comparar planes y para ver quién aprovecha más la licencia.",
+        "Valor equivalente API: lo que costaría ese uso pagando por tokens. Es la cifra de las gráficas de coste por día, modelo o sesión.",
+        "Coste real: lo que se paga de verdad. Para quien tiene suscripción es la cuota prorrateada; para quien paga por API, el valor equivalente API.",
+      ] },
+      { h: "Cómo se calcula el valor de una consulta" },
+      { list: [
+        "Tokens de entrada × precio de entrada + tokens de salida × precio de salida.",
+        "Lectura de caché × precio de lectura.",
+        "Escritura de caché a 5 minutos y a 1 hora, cada una a su precio. Si el evento no trae el desglose, toda la escritura se cobra a 5 minutos.",
+        "Todo dividido entre un millón, porque los precios son por millón de tokens (MTok).",
+        "Si el prompt (entrada + caché) supera el umbral de contexto largo del modelo, se usa el tramo caro. Hoy solo lo tiene Claude Haiku 5.5, por encima de 100 000 tokens.",
+        "En modo rápido (speed = fast) se multiplica por el factor del modelo.",
+      ] },
+      { h: "Cuándo se usa el cálculo de Claude Code" },
+      { p: "Si el modelo no está en la tabla o le falta algún precio («sin confirmar»), esa consulta usa cost_usd de Claude Code. El análisis extendido lo marca en la columna Precio." },
+      { h: "Limitaciones" },
+      { list: [
+        "No refleja descuentos, créditos incluidos en el plan, precios negociados ni el recargo de 1,1× por inferencia solo en EE. UU.",
+        "Bedrock y Vertex tienen sus propios precios: si se usan, cámbialos en Ajustes.",
+      ] },
+    ],
+  },
+  {
+    id: "valor-api", section: "coste", term: "Valor equivalente API",
+    short: "Lo que costaría el uso registrado pagando por tokens a precio de API, según la tabla de precios de Ajustes.",
+    body: [
+      { p: "Es la suma del coste calculado de cada consulta del rango (ver «Coste»). Responde a: «si todo esto se hubiera pagado por API, ¿cuánto sería?»." },
+      { h: "Para qué sirve" },
+      { list: [
+        "Comparar usuarios, modelos y sesiones con la misma vara, tengan suscripción o no.",
+        "Ver si una suscripción compensa: si el valor consumido supera la cuota, la suscripción sale a cuenta.",
+        "Estimar el presupuesto si la empresa pasara a pagar por API.",
+      ] },
+      { h: "Comparación con Claude Code" },
+      { p: "Con los precios oficiales coincide con la suma de cost_usd de Claude Code. Si cambias precios en Ajustes, la diferencia se ve en la columna «Coste (Claude Code)» del análisis extendido." },
+    ],
+  },
+  {
+    id: "coste-real", section: "coste", term: "Coste real",
+    short: "Lo que se paga en el periodo: cuota prorrateada para quien tiene suscripción y consumo a precio de API para quien paga por tokens.",
+    body: [
+      { p: "Cada usuario tiene un modo de facturación. Por defecto se deduce del atributo anthropic.plan que envía Claude Code (pro, max, team, enterprise…); en Ajustes → Facturación por usuario se puede fijar a mano." },
+      { h: "Cómo se calcula" },
+      { list: [
+        "Suscripción: cuota mensual × 12 / 365 por cada día del rango. Se cuenta desde el primer día con datos de ese usuario, o desde el inicio del rango si es posterior, hasta hoy o hasta el final del rango.",
+        "Pago por API: el valor equivalente API de sus consultas.",
+        "Planes con «+ API» (Enterprise): la cuota prorrateada más el valor de sus consultas.",
+      ] },
+      { h: "Ejemplo" },
+      { p: "Pro a 20 USD/mes durante 7 días: 20 × 12 / 365 × 7 ≈ 4,60 USD, aunque el valor de lo consumido sea 40 USD." },
+      { h: "Limitaciones" },
+      { list: [
+        "No sabe cuándo se dio de alta cada licencia: usa el primer día con telemetría. Las licencias sin uso no aparecen.",
+        "Con filtros por modelo, origen o sesión no se puede repartir la cuota, así que el coste real solo se muestra para todos los datos o por usuario.",
+        "La cuota es la del pago mensual. Si pagáis anualmente, edita el importe en Planes.",
+      ] },
+    ],
+  },
+  {
+    id: "precios-modelo", section: "coste", term: "Precios por modelo",
+    short: "Tabla en USD por millón de tokens (entrada, salida, lectura y escritura de caché) que el panel usa para calcular el valor de cada consulta.",
+    body: [
+      { p: "Se edita en Ajustes y se guarda en el servidor, en pricing.json, para que todo el que use el panel vea las mismas cifras. Los valores oficiales están en pricing.defaults.json y se pueden restaurar con un botón." },
+      { h: "Columnas" },
+      { list: [
+        "Entrada y Salida: tokens normales.",
+        "Caché lectura: tokens servidos desde la caché de prompts (mucho más baratos).",
+        "Caché esc. 5 min y 1 h: tokens escritos en la caché, con su duración.",
+        "× rápido: multiplicador del modo rápido. La caché se multiplica igual.",
+        "Contexto largo: algunos modelos tienen un segundo tramo cuando el prompt supera un umbral.",
+      ] },
+      { h: "Estados" },
+      { list: [
+        "Oficial: igual que pricing.defaults.json.",
+        "Modificado: se ha cambiado algún precio (por ejemplo, un precio negociado o de Bedrock).",
+        "Propio: modelo que no está en los precios oficiales.",
+        "Sin confirmar: falta algún precio. Ese modelo usa cost_usd de Claude Code.",
+      ] },
+      { h: "Origen de los precios oficiales" },
+      { p: "Página de precios de Anthropic (platform.claude.com/docs/en/about-claude/pricing), consultada el 5 de diciembre de 2026. Cada fila guarda su fuente y fecha." },
+    ],
+  },
+  {
+    id: "planes-suscripcion", section: "coste", term: "Planes de suscripción",
+    short: "Cuota fija en USD por persona y mes de cada plan (Pro, Max, Ultra, Team, Enterprise) para calcular el coste real.",
+    body: [
+      { p: "Los importes por defecto son los publicados en claude.com/pricing con pago mensual, consultados el 5 de diciembre de 2026. Se editan en Ajustes → Planes de suscripción." },
+      { list: [
+        "Pro: 20 USD/mes (17 con pago anual).",
+        "Max: 100 USD/mes. Ultra: 200 USD/mes.",
+        "Team: 25 USD por puesto estándar y 125 por puesto premium (20 y 100 con pago anual).",
+        "Enterprise: 20 USD por puesto y mes más el uso a precio de API (marcado «+ API»).",
+      ] },
+      { h: "Plan detectado" },
+      { p: "Claude Code envía el tipo de cuenta en anthropic.plan. La correspondencia con estos planes está en plan_map, dentro de pricing.json. Como Team no distingue puesto estándar de premium, se asume estándar: cámbialo por usuario si hace falta." },
+      { h: "Limitaciones" },
+      { p: "Los planes tienen límites de uso que la telemetría no muestra, y algunos incluyen créditos de API. El panel no los descuenta." },
+    ],
+  },
+  {
+    id: "comparativa-planes", section: "coste", term: "Cuota frente a valor consumido",
+    short: "Compara lo que cuesta la suscripción de un usuario con lo que valdría su uso a precio de API, normalizado a 30 días.",
+    body: [
+      { p: "En el panel lateral de Usuarios se comparan, para el periodo elegido y llevados a 30 días:" },
+      { list: [
+        "Cuota del plan: el importe mensual.",
+        "Valor consumido: valor equivalente API ÷ días facturados × 30.",
+      ] },
+      { h: "Cómo leer el resultado" },
+      { list: [
+        "Valor consumido menor que la cuota: pagando por API saldría más barato.",
+        "Valor consumido mayor que la cuota: la suscripción compensa. El panel indica cuántas veces.",
+        "Errores 429 (límite de uso alcanzado): el plan se le queda corto; conviene valorar un plan superior.",
+        "Para quien paga por API, se compara su consumo con las cuotas de los planes para ver si le saldría a cuenta una suscripción.",
       ] },
       { h: "Limitaciones" },
-      { p: "Es una estimación del cliente: descuentos, créditos o precios negociados no se reflejan." },
+      { p: "Con pocos días de datos la normalización a 30 días exagera los picos. Úsalo con al menos 2–4 semanas de uso." },
     ],
   },
   {
@@ -286,7 +395,7 @@ export const CONCEPTS = [
       { list: [
         "Con menos de 7 días de datos la previsión es solo orientativa; el panel lo avisa.",
         "Una recta no capta estacionalidad (fines de semana, vacaciones) ni cambios bruscos, como incorporar un equipo nuevo.",
-        "Hereda las limitaciones del coste estimado.",
+        "Hereda las limitaciones del coste: el valor equivalente API usa la tabla de precios, y el coste real suma las cuotas prorrateadas día a día, también los días sin uso.",
       ] },
     ],
   },

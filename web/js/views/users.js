@@ -3,6 +3,7 @@ import { h, s, fmt, sum, groupBy, entityColor, shortId, dayRange } from "../util
 import { hBars, showTip, hideTip } from "../charts.js";
 import { dataTable } from "../table.js";
 import { displayUser } from "../prefs.js";
+import { infoTip } from "./shared.js";
 
 const tokTotal = (r) => r.input + r.output + r.cache_read + r.cache_creation;
 
@@ -25,7 +26,63 @@ function aggregate(d) {
     const act = sum(Object.values(days), (v) => v.active_time_s);
     if (act > 0 || by.has(u)) get(u).active = act;
   }
-  return [...by.values()].map((o) => ({ ...o, sessionsN: o.sessions.size }));
+  const bill = d.billing?.users || {};
+  return [...by.values()].map((o) => {
+    const b = bill[o.user];
+    return { ...o, sessionsN: o.sessions.size, real: b ? b.real_cost : o.cost, mode: b?.mode || "api", planLabel: b?.plan_label || null };
+  });
+}
+
+/** Etiqueta del modo de facturación. */
+function modeBadge(mode, planLabel) {
+  return mode === "subscription"
+    ? h("span", { class: "bill-mode sub", text: planLabel || "Suscripción" })
+    : h("span", { class: "bill-mode api", text: "API" });
+}
+
+/** Cuota del plan frente al valor consumido (normalizado a 30 días) y recomendación. */
+function planCompare(d, user) {
+  const b = d.billing?.users?.[user];
+  if (!b) return null;
+  const plans = Object.entries(d.pricing_meta?.plans || {}).filter(([, p]) => !p.plus_api && p.monthly_usd > 0)
+    .sort((a, c) => a[1].monthly_usd - c[1].monthly_usd);
+  const days = b.days_billed || 0;
+  const value30 = days ? (b.api_value / days) * 30 : 0;
+  const rows = [];
+  let verdict;
+  if (b.mode === "subscription") {
+    const fee = b.monthly_usd || 0;
+    rows.push({ label: `Cuota ${b.plan_label || ""}`.trim(), value: fee, color: "var(--series-7)" });
+    rows.push({ label: "Valor consumido", value: value30, color: "var(--series-1)" });
+    if (b.plus_api) {
+      verdict = { cls: "", text: `Plan con uso a precio de API: paga ${fmt.usd(fee)}/mes de cuota más el consumo (≈ ${fmt.usd(value30)}/mes).` };
+    } else if (b.rate_limited > 0) {
+      const up = plans.find(([, p]) => p.monthly_usd > fee);
+      verdict = { cls: "serious", text: `${b.rate_limited} errores 429 (límite de uso alcanzado): el plan se le queda corto.${up ? ` Valora ${up[1].label} (${fmt.usd(up[1].monthly_usd)}/mes).` : ""}` };
+    } else if (value30 < fee) {
+      verdict = { cls: "warn", text: `Pagando por API saldría más barato: ≈ ${fmt.usd(value30)}/mes frente a ${fmt.usd(fee)} de cuota.` };
+    } else {
+      verdict = { cls: "good", text: `La suscripción compensa: consume ${fmt.num(value30 / Math.max(fee, 0.01))}× el valor de la cuota.` };
+    }
+  } else {
+    rows.push({ label: "Consumo API", value: value30, color: "var(--series-1)" });
+    const cheaper = plans.filter(([, p]) => p.monthly_usd < value30).pop();
+    if (cheaper) rows.push({ label: `Cuota ${cheaper[1].label}`, value: cheaper[1].monthly_usd, color: "var(--series-7)" });
+    verdict = cheaper
+      ? { cls: "warn", text: `Con ${cheaper[1].label} (${fmt.usd(cheaper[1].monthly_usd)}/mes) ahorraría ≈ ${fmt.usd(value30 - cheaper[1].monthly_usd)}/mes, si los límites de uso del plan le bastan.` }
+      : { cls: "good", text: "Pagar por API es lo más económico para este nivel de uso." };
+  }
+  const max = Math.max(...rows.map((r) => r.value), 0.01);
+  return h("section", { class: "drawer-section" },
+    h("h4", {}, "Cuota frente a valor consumido ", infoTip("comparativa-planes")),
+    h("p", { class: "mini-sub", text: `USD al mes, normalizado a 30 días a partir de ${days} día${days === 1 ? "" : "s"} facturado${days === 1 ? "" : "s"}` }),
+    h("div", { class: "plan-compare" }, rows.map((r) => h("div", { class: "bar-row" },
+      h("span", { text: r.label }),
+      h("div", { class: "bar-track", role: "img", "aria-label": `${r.label}: ${fmt.usd(r.value)}` },
+        h("div", { class: "bar-fill", style: { width: `${Math.max(2, (r.value / max) * 100)}%`, background: r.color } })),
+      h("b", { text: fmt.usd(r.value) })))),
+    h("p", { class: `verdict ${verdict.cls}`, text: verdict.text }),
+    days > 0 && days < 7 ? h("p", { class: "mini-sub", text: "Pocos días de datos: la cifra mensual es orientativa." }) : null);
 }
 
 /** Mini gráfico de línea (sparkline) con área tenue y tooltip por punto. */
@@ -74,6 +131,7 @@ function openDrawer(ctx, user) {
   const reqs = d.requests.filter((r) => r.user === user);
   const name = displayUser(user, d);
   const cost = sum(reqs, (r) => r.cost);
+  const bill = d.billing?.users?.[user];
   const sessions = new Set([...reqs, ...d.prompts.filter((p) => p.user === user)].map((r) => r.session).filter(Boolean));
   const mdays = Object.values(d.metrics_daily_by_user?.[user] || {});
   const active = sum(mdays, (v) => v.active_time_s);
@@ -97,7 +155,7 @@ function openDrawer(ctx, user) {
   closeBtn.addEventListener("click", () => closeDrawer(ctx));
   const expand = h("a", { class: "btn primary", href: `#analysis/user=${encodeURIComponent(user)}` }, "Ampliar en análisis extendido →");
 
-  const cModel = mini("Coste por modelo", "USD estimados");
+  const cModel = mini("Coste por modelo", "Valor equivalente API (USD)");
   const cSession = mini("Coste por sesión", "Las 6 sesiones más caras");
   const cDay = mini("Consultas por día", days.length ? `${fmt.day(days[0])} – ${fmt.day(days[days.length - 1])}` : "");
 
@@ -110,15 +168,19 @@ function openDrawer(ctx, user) {
       reqs.length ? null : h("p", { class: "mini-empty", text: "Sin consultas en el periodo seleccionado." }),
       h("div", { class: "mini-kpis" },
         kpi("Consultas", fmt.int(reqs.length)),
-        kpi("Coste", fmt.usd(cost)),
+        kpi("Coste real", fmt.usd(bill ? bill.real_cost : cost)),
+        kpi("Valor API", fmt.usd(cost)),
         kpi("Tokens", fmt.compact(sum(reqs, tokTotal))),
         kpi("Sesiones", fmt.int(sessions.size)),
         kpi("Tiempo activo", fmt.duration(active)),
         kpi("Líneas", `+${fmt.compact(added)} / −${fmt.compact(removed)}`)),
+      h("p", { class: "mini-sub" }, "Facturación: ", modeBadge(bill?.mode || "api", bill?.plan_label),
+        bill?.source ? ` (${bill.source})` : null),
       top ? h("div", { class: "top-model" },
         h("span", { text: "Modelo más usado" }),
         h("b", {}, h("i", { class: "swatch", style: { background: entityColor("model", top.model) } }), top.model),
         h("small", { text: `${fmt.int(top.n)} consultas · ${fmt.pct(top.n / reqs.length)} del total · ${fmt.usd(top.cost)}` })) : null,
+      planCompare(d, user),
       cModel.node, cSession.node, cDay.node,
       h("p", { class: "mini-sub", text: last ? `Último uso: ${fmt.datetime(last)}` : "" })),
     h("footer", { class: "drawer-foot" }, expand));
@@ -180,7 +242,9 @@ export default {
         columns: [
           { key: "name", label: "Usuario", value: (r) => displayUser(r.user, d), format: (_, r) => userBtn(r.user) },
           { key: "n", label: "Consultas", num: true, format: fmt.int },
-          { key: "cost", label: "Coste", num: true, format: fmt.usd },
+          { key: "real", label: "Coste real", num: true, format: fmt.usd },
+          { key: "cost", label: "Valor API", num: true, format: fmt.usd },
+          { key: "mode", label: "Facturación", value: (r) => r.planLabel || (r.mode === "api" ? "API" : "Suscripción"), format: (_, r) => modeBadge(r.mode, r.planLabel) },
           { key: "tokens", label: "Tokens", num: true, format: fmt.compact },
           { key: "sessionsN", label: "Sesiones", num: true, format: fmt.int },
           { key: "active", label: "Tiempo activo", num: true, format: fmt.duration },

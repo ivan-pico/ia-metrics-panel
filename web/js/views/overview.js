@@ -22,12 +22,14 @@ export default {
     const cRead = sum(reqs, (r) => r.cache_read), cNew = sum(reqs, (r) => r.cache_creation);
     const cacheRatio = cRead / Math.max(1, inTok + cRead + cNew);
     const cost = sum(reqs, (r) => r.cost);
+    const bt = d.billing?.totals || { real_cost: cost, subscription: 0, api_billed: cost };
     const sessions = new Set(reqs.map((r) => r.session).filter(Boolean)).size;
     const activeDays = new Set(reqs.map((r) => r.ts.slice(0, 10))).size;
 
     const kpis = h("div", { class: "grid kpis" },
       kpi("Consultas", fmt.int(reqs.length), `${fmt.num(reqs.length / Math.max(1, activeDays))} por día activo`, "consultas"),
-      kpi("Coste estimado", fmt.usd(cost), `${fmt.usd(cost / Math.max(1, reqs.length))} por consulta`, "coste"),
+      kpi("Coste real", fmt.usd(bt.real_cost), bt.subscription ? `cuotas ${fmt.usd(bt.subscription)} · API ${fmt.usd(bt.api_billed)}` : "pago por API", "coste-real"),
+      kpi("Valor equivalente API", fmt.usd(cost), `${fmt.usd(cost / Math.max(1, reqs.length))} por consulta`, "valor-api"),
       kpi("Tokens entrada", fmt.compact(inTok), "sin contar caché", "tokens-entrada"),
       kpi("Tokens salida", fmt.compact(outTok), `${fmt.compact(outTok / Math.max(1, reqs.length))} por consulta`, "tokens-salida"),
       kpi("Caché", fmt.pct(cacheRatio), `${fmt.compact(cRead)} leídos · ${fmt.compact(cNew)} escritos`, "cache"),
@@ -60,7 +62,7 @@ export default {
     const charts = h("div", { class: "grid two" },
       withInfo(chartCard({ title: "Consultas por día", subtitle: "Peticiones a la API del modelo",
         render: (el) => barChart(el, { labels: days, series: reqSeries(), yFmt: fmt.int }), table: tableByDay(reqSeries, fmt.int) }), "consultas"),
-      withInfo(chartCard({ title: "Coste por día", subtitle: "USD estimados, por modelo",
+      withInfo(chartCard({ title: "Valor equivalente API por día", subtitle: "USD a precio de API, por modelo",
         render: (el) => barChart(el, { labels: days, series: costSeries(), yFmt: fmt.usd, left: 64 }), table: tableByDay(costSeries, fmt.usd) }), "coste"),
       withInfo(chartCard({ title: "Tokens por día", subtitle: "Por tipo; la lectura de caché suele dominar",
         render: (el) => barChart(el, { labels: days, series: tokSeries() }), table: tableByDay(tokSeries, fmt.int) }), "tokens"),
@@ -72,7 +74,13 @@ export default {
       ? h("div", { class: "notice warning" }, h("span", { class: "ico", text: "!" }),
           h("div", {}, h("p", {}, `${d.errors.length} errores de API en el periodo `, infoTip("errores-api")), h("p", { text: "Consulta el detalle en Análisis extendido." })))
       : null;
+    const unpriced = d.pricing_meta?.unpriced_models || [];
+    const priceWarn = unpriced.length
+      ? h("div", { class: "notice warning" }, h("span", { class: "ico", text: "!" }),
+          h("div", {}, h("p", {}, `Sin precio en la tabla: ${unpriced.join(", ")}. Para esos modelos se usa el coste que calcula Claude Code. `, infoTip("precios-modelo")),
+            h("p", {}, h("a", { href: "#settings", text: "Añadir precios en Ajustes" }))))
+      : null;
 
-    return [head, kpis, errs, charts].filter(Boolean);
+    return [head, kpis, priceWarn, errs, charts].filter(Boolean);
   },
 };
