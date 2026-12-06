@@ -104,7 +104,16 @@ function render() {
     nodes = h("div", { class: "notice critical" }, h("span", { class: "ico", text: "!" }), h("p", { text: "Error al pintar la vista: " + e.message }));
   }
   const desc = view.description ? h("p", { class: "view-desc", text: view.description }) : null;
-  content.replaceChildren(...[desc].concat(nodes).filter(Boolean));
+  // La descripción va justo bajo el título (primer nodo) con icono de información.
+  const list = [].concat(nodes);
+  if (desc) {
+    const ns = "http://www.w3.org/2000/svg", ic = document.createElementNS(ns, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", class: "callout-ico", "aria-hidden": "true" })) ic.setAttribute(k, v);
+    for (const d of ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 11v5", "M12 8h.01"]) { const p = document.createElementNS(ns, "path"); p.setAttribute("d", d); ic.append(p); }
+    desc.prepend(ic);
+    list.splice(1, 0, desc);
+  }
+  content.replaceChildren(...list.filter(Boolean));
   for (const c of content.querySelectorAll(".card")) if (c._render) c._render();
 }
 

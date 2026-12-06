@@ -250,4 +250,5 @@ dialog.modal::backdrop { background: rgba(0,0,0,.4); backdrop-filter: blur(2px);
 /* Campos del formulario a todo el ancho de su columna */
 .form input[type="text"], .form input[type="number"], .form select { width: 100%; min-width: 0; }
 
-.view-desc { margin: 0; max-width: 80ch; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.5; }
+.view-desc { margin: 0; max-width: 80ch; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); color: var(--text); font-size: var(--fs-md); line-height: 1.55; box-shadow: var(--shadow); display: flex; gap: var(--space-3); align-items: flex-start; }
+.view-desc .callout-ico { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--accent); }
