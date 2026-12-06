@@ -16,7 +16,7 @@ Panel de uso de Claude Code (OpenTelemetry). Arranque y estructura: `README.md`.
 ## Git y publicación
 
 - Remoto `origin`: `ivan-pico/ia-metrics-panel` (público). `main` estable; trabajo en `feature/*` y `fix/*`; commits en español.
-- Objetivo: panel estático en GitHub Pages en `ia-metrics.gohan.cat` (CNAME) que lee un `summary.json` seudonimizado de un Gist, actualizado por cron local. **No publicar el sitio hasta que el usuario lo autorice.**
+- Publicado: `web/` se despliega en GitHub Pages (workflow `.github/workflows/pages.yml`) en `ia-metrics.gohan.cat`. Lee `summary.json` de un Gist secreto (URL en la meta `iam-summary-url` de `web/index.html`), que actualiza un cron local cada 5 min con `publish_gist.sh`. Solo `web/` es público en el sitio; los cambios en `export_summary.py` deben pasar siempre por el validador.
 
 ## Privacidad
 
