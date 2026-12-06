@@ -45,6 +45,16 @@ Claude Code debe tener la telemetría activada en `~/.claude/settings.json` (la 
 - Los valores con nombre de secreto en settings se muestran ocultos. El panel nunca escribe `settings.json`.
 - Los ficheros de `data/` sí contienen identificadores de la cuenta de `<usuario>`: no los compartas sin seudonimizar.
 
+## Exportación y publicación (summary.json)
+
+- `export_summary.py` reutiliza `server.py` y escribe `summary.json` con la misma forma que `/api/data`, pero seudonimizado: sin email ni IDs de cuenta, organización o usuario; `users` mapea seudónimo → seudónimo; sesiones y `prompt_id` se sustituyen por hashes con la sal local; se vacían el texto de los prompts y el texto libre de los errores. Antes de escribir, un validador comprueba que no queda ningún email, UUID, ID de cuenta/organización ni identificador real conocido; si falla, sale con error y no escribe nada. `./export_summary.py --validate summary.json` valida un fichero existente. Opciones: `--data-dir`, `--pricing`, `--from`, `--to`, `-o`.
+- `publish_gist.sh` exporta, valida y sube con `gh gist edit <id> summary.json`. El ID va en `IA_METRICS_GIST_ID`; el Gist debe existir ya (el script no crea nada).
+- Cron local (cada 15–30 min), con `gh` autenticado:
+
+```cron
+*/20 * * * * IA_METRICS_GIST_ID=<id-del-gist> /ruta/a/ia-metrics/publish_gist.sh >> /ruta/a/ia-metrics/publish.log 2>&1
+```
+
 ## Estilo
 
 Cambia colores, tipografía, radios y espaciado en `web/css/theme.css` (tema claro y oscuro). La paleta de series está validada para daltonismo en su orden; si la cambias, mantén el orden o vuelve a validarla.
