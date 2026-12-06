@@ -32,6 +32,14 @@ def _hid(prefix, value):
     return f"{prefix}-{h[:8]}"
 
 
+def _error_class(status):
+    try:
+        n = int(status)
+    except (TypeError, ValueError):
+        return "desconocido"
+    return f"{n // 100}xx" if 100 <= n < 600 else "desconocido"
+
+
 def pseudonymize(doc):
     """Quita identificadores y textos de un resultado de api_data (misma forma)."""
     out = dict(doc)
@@ -48,7 +56,8 @@ def pseudonymize(doc):
             if key == "prompts":
                 r["text"] = None
             if key == "errors":
-                r["error"] = None  # texto libre: puede contener IDs de petición u organización
+                # Texto libre: puede llevar IDs de petición u organización. Solo la clase.
+                r["error"] = _error_class(r.get("status"))
             rows.append(r)
         out[key] = rows
     out["prompt_text_available"] = False
