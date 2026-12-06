@@ -13,7 +13,10 @@ import settings from "./views/settings.js";
 import docs from "./views/docs.js";
 import { onPrefChange } from "./prefs.js";
 
-const VIEWS = [overview, analysis, users, forecast, prompts, collector, config, docs, settings];
+const ALL_VIEWS = [overview, analysis, users, forecast, prompts, collector, config, docs, settings];
+// Vistas que necesitan el servidor local (se ocultan en modo estático).
+const SERVER_ONLY = new Set(["prompts", "collector", "config", "settings"]);
+let VIEWS = ALL_VIEWS;
 const ICONS = {
   overview: "M3 13h4v8H3zM10 9h4v12h-4zM17 4h4v17h-4z",
   analysis: "M3 3v18h18M7 15l4-4 3 3 5-6",
@@ -130,6 +133,7 @@ function groupModels(d) {
 }
 
 async function refreshCollector() {
+  if (api.static) return null;
   try {
     const st = await api.status();
     state.collector = st;
@@ -154,7 +158,12 @@ function initTheme() {
   });
 }
 
-function init() {
+async function init() {
+  await api.ready;
+  if (api.static) {
+    VIEWS = ALL_VIEWS.filter((v) => !SERVER_ONLY.has(v.id));
+    $("collector-pill").hidden = true;
+  }
   buildNav();
   initTheme();
   applyPreset(state.preset);
@@ -174,7 +183,7 @@ function init() {
   window.addEventListener("hashchange", () => { applyHash(); render(); content.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   let t;
   window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(render, 150); });
-  setInterval(refreshCollector, 15000);
+  if (!api.static) setInterval(refreshCollector, 15000);
   loadData();
 }
 
