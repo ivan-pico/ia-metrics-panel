@@ -19,7 +19,7 @@ import server
 PSEUDO_USER = re.compile(r"^usr-[0-9a-f]{8}$")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+\.[A-Za-z0-9.\-]+")
 UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
-ID_RE = re.compile(r"\b(?:org|user|acct|account|req|msg)_[A-Za-z0-9]{8,}\b")
+ID_RE = re.compile(r"\b(?:org|user|acct|account|req|msg)_(?=[A-Za-z]*\d)[A-Za-z0-9]{8,}\b")
 FORBIDDEN_KEYS = {"email", "user.email", "account_uuid", "user.account_uuid", "account_id",
                   "organization.id", "organization_id", "user.id", "user_id"}
 
