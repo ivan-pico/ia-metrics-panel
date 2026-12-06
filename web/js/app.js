@@ -15,7 +15,7 @@ import { onPrefChange } from "./prefs.js";
 
 const ALL_VIEWS = [overview, analysis, users, forecast, prompts, collector, config, docs, settings];
 // Vistas que necesitan el servidor local (se ocultan en modo estático).
-const SERVER_ONLY = new Set(["prompts", "collector", "config", "settings"]);
+const SERVER_ONLY = new Set(["collector", "config", "settings"]);
 let VIEWS = ALL_VIEWS;
 const ICONS = {
   overview: "M3 13h4v8H3zM10 9h4v12h-4zM17 4h4v17h-4z",

@@ -4,6 +4,8 @@ import { barChart, hBars, chartCard, legend } from "../charts.js";
 import { dataTable } from "../table.js";
 import { wordFreq, renderCloud, CATEGORIES, catColor, tokenize, categorize } from "../wordcloud.js";
 import { rangeDays, dailySeries } from "./shared.js";
+import { api } from "../api.js";
+import { fakePrompts } from "./prompts-demo.js";
 
 const LEN_BUCKETS = [[0, 50, "<50"], [50, 150, "50–150"], [150, 400, "150–400"], [400, 1000, "400–1k"], [1000, 3000, "1k–3k"], [3000, Infinity, "≥3k"]];
 
@@ -14,10 +16,15 @@ export default {
   render(ctx) {
     const d = ctx.data;
     if (!d) return h("p", { text: "Cargando…" });
-    const prompts = d.prompts;
     const days = rangeDays(ctx);
+    // En el panel público (modo estático) nunca se usan prompts reales: se muestran ejemplos ficticios.
+    const demo = api.static;
+    const prompts = demo ? fakePrompts(days) : d.prompts;
     const head = h("div", { class: "view-head" }, h("h2", { text: "Prompts" }), h("span", { class: "badge exp", text: "Experimental" }),
-      h("p", { text: `${fmt.int(prompts.length)} prompts en el periodo` }));
+      h("p", { text: `${fmt.int(prompts.length)} prompts en el periodo${demo ? " (ficticios)" : ""}` }));
+    const demoNotice = demo ? h("div", { class: "notice warning", role: "note" }, h("span", { class: "ico", text: "!" }),
+      h("div", {}, h("p", { text: "Datos ficticios de demostración" }),
+        h("p", { text: "Esta sección existe para mostrar la opción, pero por privacidad en el panel público no se publican prompts reales: los textos y cifras de abajo son inventados. En la versión local sí se analizan los prompts reales, que nunca salen del equipo." }))) : null;
 
     const lens = prompts.map((p) => p.length).filter((x) => x > 0);
     const lenCounts = LEN_BUCKETS.map(([lo, hi]) => lens.filter((l) => l >= lo && l < hi).length);
@@ -38,7 +45,7 @@ export default {
           h("code", { text: "OTEL_LOG_USER_PROMPTS=1" }), " en la ", h("a", { href: "#config", text: "configuración" }), "."),
         h("p", { style: { marginTop: "12px" } }, "⚠ Aviso de privacidad: los prompts pueden contener código, datos de clientes o secretos. ",
           "En un despliegue de empresa, acuérdalo antes con las personas afectadas y su representación, y guarda solo agregados.")));
-      return [head, empty, lengthCards];
+      return [head, demoNotice, empty, lengthCards].filter(Boolean);
     }
 
     const freq = wordFreq(texts);
@@ -81,6 +88,6 @@ export default {
         { key: "text", label: "Prompt", format: (v) => (v.length > 140 ? v.slice(0, 139) + "…" : v) },
       ] }));
 
-    return [head, cloud, bars, lengthCards, list];
+    return [head, demoNotice, cloud, bars, lengthCards, list].filter(Boolean);
   },
 };
