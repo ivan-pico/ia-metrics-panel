@@ -249,3 +249,5 @@ dialog.modal::backdrop { background: rgba(0,0,0,.4); backdrop-filter: blur(2px);
 
 /* Campos del formulario a todo el ancho de su columna */
 .form input[type="text"], .form input[type="number"], .form select { width: 100%; min-width: 0; }
+
+.view-desc { margin: 0; max-width: 80ch; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.5; }

@@ -103,7 +103,8 @@ function render() {
     console.error(e);
     nodes = h("div", { class: "notice critical" }, h("span", { class: "ico", text: "!" }), h("p", { text: "Error al pintar la vista: " + e.message }));
   }
-  content.replaceChildren(...[].concat(nodes));
+  const desc = view.description ? h("p", { class: "view-desc", text: view.description }) : null;
+  content.replaceChildren(...[desc].concat(nodes).filter(Boolean));
   for (const c of content.querySelectorAll(".card")) if (c._render) c._render();
 }
 

@@ -215,6 +215,7 @@ window.addEventListener("hashchange", () => {
 
 export default {
   id: "users",
+  description: "Permite saber si la cuota de cada plan compensa. Resumen por persona: actividad, coste real y modalidad (API o suscripción). Los usuarios aparecen seudonimizados.",
   title: "Usuarios",
   render(ctx) {
     lastCtx = ctx;

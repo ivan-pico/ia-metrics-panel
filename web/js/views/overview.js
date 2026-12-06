@@ -5,6 +5,7 @@ import { rangeDays, dailySeries, kpi, noData, metricsTotals, tokTotal, withInfo,
 
 export default {
   id: "overview",
+  description: "Es el punto de partida para saber cuánto y cómo se usa la IA. Visión general del uso de Claude Code en el periodo elegido: coste, tokens, consultas y evolución diaria.",
   title: "Resumen",
   render(ctx) {
     const d = ctx.data;

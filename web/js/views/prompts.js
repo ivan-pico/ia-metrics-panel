@@ -11,6 +11,7 @@ const LEN_BUCKETS = [[0, 50, "<50"], [50, 150, "50–150"], [150, 400, "150–40
 
 export default {
   id: "prompts",
+  description: "Muestra cómo se escribe a la IA. Longitud, frecuencia, palabras y temas más habituales. Aquí los datos son ficticios: por privacidad, los prompts reales no se publican.",
   title: "Prompts",
   experimental: true,
   render(ctx) {

@@ -19,6 +19,7 @@ function withInfoTitle(card, id) {
 
 export default {
   id: "forecast",
+  description: "Ayuda a anticipar el gasto. Estimación del gasto de los próximos días y del cierre de mes, según el ritmo de uso reciente; es orientativa.",
   title: "Previsión",
   render(ctx) {
     const d = ctx.data;

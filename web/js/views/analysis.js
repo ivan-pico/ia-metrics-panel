@@ -17,6 +17,7 @@ function select(label, value, options, onChange) {
 
 export default {
   id: "analysis",
+  description: "Sirve para ver qué consume más y por qué. Desglose detallado por modelo, origen, sesión y usuario.",
   title: "Análisis extendido",
   render(ctx) {
     const d = ctx.data;
