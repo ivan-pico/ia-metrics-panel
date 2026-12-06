@@ -75,7 +75,6 @@ function goTo(root, anchor, ctx) {
 
 export default {
   id: "docs",
-  description: "Explica de dónde sale cada cifra. Glosario y explicación de cada métrica y de cómo se calcula.",
   title: "Documentación",
   render(ctx) {
     const anchor = ctx?.state?.anchor;
