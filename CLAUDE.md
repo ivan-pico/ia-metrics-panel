@@ -19,7 +19,7 @@ comentarios breves con pruebas y, en la descripción sin borrar lo existente, lo
 ## Git y publicación
 
 - Remoto `origin`: `<usuario>/ia-metrics-panel` (público). `main` estable; trabajo en `feature/*` y `fix/*`; commits en español.
-- Autoría de commits: email `noreply` de GitHub, configurado en el repo (`git config --local user.email`).
+- Autoría de commits: se usa el email habitual de git; excepción aceptada a la regla de datos personales (IAM-16).
 - Publicado: `web/` se despliega en GitHub Pages (workflow `.github/workflows/pages.yml`) en `ia-metrics.gohan.cat`. Lee `summary.json` de un Gist secreto (URL en la meta `iam-summary-url` de `web/index.html`), que actualiza un cron local cada 5 min con `publish_gist.sh`. Solo `web/` es público en el sitio; los cambios en `export_summary.py` deben pasar siempre por el validador.
 
 ## Privacidad
