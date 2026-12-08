@@ -768,7 +768,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def local_request(self):
-        allowed = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+        allowed = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", f"ia-metrics.localhost:{PORT}"}
         if self.headers.get("Host") not in allowed:
             return False
         origin = self.headers.get("Origin")

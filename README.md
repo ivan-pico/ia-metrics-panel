@@ -15,7 +15,7 @@ Piloto local para medir el uso de Claude Code mediante OpenTelemetry y presentar
 
 ```bash
 docker compose up -d     # colector
-./run.sh                 # panel → http://127.0.0.1:8765/
+./run.sh                 # panel → http://127.0.0.1:8765/ (o http://ia-metrics.localhost:8765/)
 ```
 
 Claude Code debe tener la telemetría activada en `~/.claude/settings.json` (la sección **Configuración** del panel genera el bloque para pegar).
