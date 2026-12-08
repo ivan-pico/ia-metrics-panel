@@ -20,9 +20,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
-import projects
-
 BASE = Path(__file__).resolve().parent
+sys.path.append(str(BASE))  # run.sh usa -I, que no añade la carpeta del script
+import projects  # noqa: E402
+
 WEB = BASE / "web"
 DATA = BASE / "data"
 LOGS_FILE = DATA / "logs.jsonl"
