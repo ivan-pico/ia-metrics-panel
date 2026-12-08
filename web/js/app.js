@@ -103,8 +103,8 @@ function render() {
     console.error(e);
     nodes = h("div", { class: "notice critical" }, h("span", { class: "ico", text: "!" }), h("p", { text: "Error al pintar la vista: " + e.message }));
   }
-  const desc = view.description ? h("p", { class: "view-desc", text: view.description }) : null;
-  // La descripción va justo bajo el título (primer nodo) con icono de información.
+  const desc = api.static && view.description ? h("p", { class: "view-desc", text: view.description }) : null;
+  // La descripción (solo en el panel público) va justo bajo el título (primer nodo) con icono de información.
   const list = [].concat(nodes);
   if (desc) {
     const ns = "http://www.w3.org/2000/svg", ic = document.createElementNS(ns, "svg");

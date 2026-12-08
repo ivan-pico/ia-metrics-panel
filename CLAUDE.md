@@ -10,8 +10,11 @@ Panel de uso de Claude Code (OpenTelemetry). Arranque y estructura: `README.md`.
 ## Planner (proyecto IAM)
 
 - Registro único de tareas: https://planner.gohan.cat. API key en `~/.config/personalplanner/apiKey`; guía de la API en el repo personalPlanner (`server/agent-guide.md`).
-- Mantenlo al día: «En curso», «Revisión», «Hecho», comentarios breves con pruebas y, en la descripción sin borrar lo existente, lo pedido y la misión del subagente.
+- Mantenlo al día: «En curso», «Revisión», «Hecho», ...
+comentarios breves con pruebas y, en la descripción sin borrar lo existente, lo pedido y la misión del subagente.
 - Toda pregunta o decisión para el usuario va como tarea asignada a él en el planner, no solo en el chat.
+- Toda tarea → en el planner, asignada a su actor (subagente, Claude o el usuario).
+- Subagentes: antes de crear uno, buscar en el planner (`GET /api/actors`, `/api/agent-profiles`). Si no hay uno adecuado, crearlo allí con perfil completo y exportarlo (`GET /api/agents/:id/export`) a `.claude/agents/`.
 
 ## Git y publicación
 
