@@ -422,6 +422,26 @@ export const CONCEPTS = [
     ],
   },
   {
+    id: "proyecto", section: "usuarios", term: "Proyecto y nombre ficticio",
+    short: "Repositorio en el que se trabajaba. Se muestra con un nombre ficticio; el uso sin repositorio aparece como «Sin proyecto».",
+    body: [
+      { p: "Cuando la telemetría incluye el repositorio (atributo vcs.repository.name), el panel agrupa el uso por proyecto. Cada proyecto recibe un nombre ficticio por orden de primera aparición y lo conserva. En Ajustes, en el panel local, se puede elegir entre el nombre ficticio y el nombre real del repositorio." },
+      { h: "Cómo se asigna" },
+      { p: "La correspondencia se guarda en data/projects.json. Hay 100 nombres; si se agotan, se repiten con el sufijo -v2, -v3…" },
+      { h: "Privacidad" },
+      { list: [
+        "El panel público solo recibe nombres ficticios: ni nombre real, ni propietario, ni URL, ni proveedor del repositorio.",
+        "El propietario y la URL tampoco se muestran en el panel local.",
+      ] },
+      { h: "Limitaciones" },
+      { list: [
+        "El uso anterior a activar el atributo, o en carpetas sin repositorio remoto, aparece como «Sin proyecto».",
+        "El coste real (cuota del plan) no se reparte por proyecto: el desglose usa el valor equivalente API.",
+        "Si se borra data/projects.json, los nombres ficticios pueden cambiar.",
+      ] },
+    ],
+  },
+  {
     id: "privacidad", section: "usuarios", term: "Privacidad y uso responsable",
     short: "Los datos permiten ver el uso por persona. En una empresa hay que informar antes y publicar preferiblemente datos agregados.",
     body: [

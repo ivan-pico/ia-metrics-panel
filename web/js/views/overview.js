@@ -1,7 +1,9 @@
 // Resumen: KPIs básicos y evolución diaria.
-import { h, fmt, sum, mean, percentile, fmt as F } from "../util.js";
-import { barChart, chartCard } from "../charts.js";
-import { rangeDays, dailySeries, kpi, noData, metricsTotals, tokTotal, withInfo, infoTip } from "./shared.js";
+import { h, fmt, sum, mean, percentile, groupBy, fmt as F } from "../util.js";
+import { barChart, hBars, chartCard } from "../charts.js";
+import { rangeDays, dailySeries, kpi, noData, metricsTotals, tokTotal, withInfo, infoTip, fictitiousNote } from "./shared.js";
+import { displayProject } from "../prefs.js";
+import { api } from "../api.js";
 
 export default {
   id: "overview",
@@ -71,6 +73,15 @@ export default {
         render: (el) => barChart(el, { labels: days, series: activeSeries(), yFmt: (v) => fmt.num(v) + " min" , left: 60}), table: tableByDay(activeSeries, (v) => fmt.num(v) + " min") }), "tiempo-activo"),
     );
 
+    const byProject = [...groupBy(reqs, (r) => r.project || "").entries()].map(([p, rs]) => ({
+      label: displayProject(p, d), value: sum(rs, (r) => r.cost), sub: `${rs.length} consultas`,
+      color: p ? "var(--series-1)" : "var(--series-other)",
+    })).sort((a, b) => b.value - a.value);
+    const projectCard = withInfo(chartCard({ title: "Coste por proyecto", subtitle: "Valor equivalente API (USD)",
+      render: (el) => hBars(el, byProject, { valueFmt: fmt.usd }),
+      table: () => ({ columns: [{ label: "Proyecto" }, { label: "Valor API", num: true }, { label: "Consultas" }], rows: byProject.map((p) => [p.label, fmt.usd(p.value), p.sub]) }) }), "proyecto");
+    if (api.static) projectCard.append(fictitiousNote());
+
     const errs = d.errors.length
       ? h("div", { class: "notice warning" }, h("span", { class: "ico", text: "!" }),
           h("div", {}, h("p", {}, `${d.errors.length} errores de API en el periodo `, infoTip("errores-api")), h("p", { text: "Consulta el detalle en Análisis extendido." })))
@@ -82,6 +93,6 @@ export default {
             h("p", {}, h("a", { href: "#settings", text: "Añadir precios en Ajustes" }))))
       : null;
 
-    return [head, kpis, priceWarn, errs, charts].filter(Boolean);
+    return [head, kpis, priceWarn, errs, charts, projectCard].filter(Boolean);
   },
 };

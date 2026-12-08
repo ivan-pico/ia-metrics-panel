@@ -287,16 +287,21 @@ export default {
 
     const users = Object.keys(ctx.data?.users || {});
     const example = users[0];
+    const exampleProject = Object.keys(ctx.data?.projects || {})[0];
     const privacy = h("section", { class: "card settings-card" },
       h("div", { class: "card-head" }, h("div", {}, h("h3", { text: "Privacidad" }),
-        h("p", { text: "Cómo se identifica a cada persona en tablas, filtros y gráficos." }))),
+        h("p", { text: "Cómo se identifica a cada persona y cada proyecto en tablas, filtros y gráficos." }))),
       radioGroup("userDisplay", "Mostrar usuarios como", getPref("userDisplay"), [
         { value: "pseudo", label: "Seudónimo", help: `Código estable por persona${example ? `, p. ej. ${example}` : ""}. Recomendado para informes y presentaciones.` },
         { value: "email", label: "Email completo", help: "Muestra el email o identificador de la cuenta tal como llega en la telemetría." },
       ], (v) => setPref("userDisplay", v)),
       h("div", { class: "notice warning", style: { marginTop: "12px" } }, h("span", { class: "ico", text: "!" }),
         h("div", {}, h("p", { text: "Mostrar emails identifica a personas concretas." }),
-          h("p", { text: "En un despliegue de empresa, informa antes a la plantilla y a su representación, y comparte solo agregados por equipo." }))));
+          h("p", { text: "En un despliegue de empresa, informa antes a la plantilla y a su representación, y comparte solo agregados por equipo." }))),
+      h("div", { style: { marginTop: "16px" } }, radioGroup("projectDisplay", "Mostrar proyectos como", getPref("projectDisplay"), [
+        { value: "pseudo", label: "Seudónimo", help: `Nombre ficticio estable por proyecto${exampleProject ? `, p. ej. ${exampleProject}` : ""}. Es el único que se publica.` },
+        { value: "real", label: "Nombre real", help: "Nombre del repositorio. Solo se ve en este panel local." },
+      ], (v) => setPref("projectDisplay", v))));
 
     return [head, h("div", { class: "grid settings-grid" }, privacy), ...pricingSection(ctx)];
   },

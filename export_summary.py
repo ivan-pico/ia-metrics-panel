@@ -14,6 +14,7 @@ import re
 import sys
 from pathlib import Path
 
+import projects
 import server
 
 PSEUDO_USER = re.compile(r"^usr-[0-9a-f]{8}$")
@@ -22,6 +23,8 @@ UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 ID_RE = re.compile(r"\b(?:org|user|acct|account|req|msg)_(?=[A-Za-z]*\d)[A-Za-z0-9]{8,}\b")
 FORBIDDEN_KEYS = {"email", "user.email", "account_uuid", "user.account_uuid", "account_id",
                   "organization.id", "organization_id", "user.id", "user_id"}
+REPO_URL_RE = re.compile(r"\b(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|dev\.azure\.com)[/:][\w.\-]+"
+                         r"|\bgit@[\w.\-]+:|\b(?:ssh|git)://|https?://[^\s\"]+\.git\b", re.I)
 
 
 def _hid(prefix, value):
@@ -45,6 +48,7 @@ def pseudonymize(doc):
     out = dict(doc)
     # Seudónimo → seudónimo: el mapeo real nunca sale.
     out["users"] = {u: u for u in doc["users"]}
+    out["projects"] = {p: p for p in doc["projects"]}
     for key in ("requests", "tools", "errors", "prompts"):
         rows = []
         for r in doc[key]:
@@ -67,8 +71,12 @@ def pseudonymize(doc):
 def build(d_from=None, d_to=None):
     qs = {k: [v] for k, v in (("from", d_from), ("to", d_to)) if v}
     doc = server.api_data(qs)
-    raw_ids = [v for v in server.load_all()["users"].values() if v and v != "desconocido"]
-    return pseudonymize(doc), raw_ids
+    data = server.load_all()
+    raw_ids = [v for v in data["users"].values() if v and v != "desconocido"]
+    repos = data["repos"].values()
+    raw_repos = {"names": {r["name"] for r in repos} | {o for r in repos for o in r["owners"]},
+                 "urls": {u for r in repos for u in r["urls"]}}
+    return pseudonymize(doc), raw_ids, raw_repos
 
 
 def _walk_keys(o):
@@ -81,7 +89,46 @@ def _walk_keys(o):
             yield from _walk_keys(v)
 
 
-def validate(doc, raw_ids=()):
+def _walk_project_values(o):
+    """Valores de todos los campos de proyecto (project y projects), a cualquier profundidad."""
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k == "project":
+                yield v
+            elif k == "projects":
+                if isinstance(v, dict):
+                    for pk, pv in v.items():
+                        yield pk
+                        yield pv if pv == pk else f"{pk}={pv}"  # solo nombre ficticio → él mismo
+                else:
+                    yield v
+            else:
+                yield from _walk_project_values(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _walk_project_values(v)
+
+
+def validate_projects(doc, text, raw_repos):
+    errs = []
+    if any(str(k).lower().startswith(("vcs.", "vcs_")) for k in _walk_keys(doc)):
+        errs.append("aparece una clave vcs.*")
+    real = {projects.normalize(n) for n in raw_repos.get("names", ())}
+    for v in _walk_project_values(doc):
+        if v is None:
+            continue
+        if isinstance(v, str) and projects.normalize(v) in real:
+            errs.append("un campo de proyecto lleva un nombre real de repositorio o propietario")
+            break
+        if not projects.is_pseudonym(v):
+            errs.append("un campo de proyecto lleva un nombre fuera de la lista de nombres ficticios")
+            break
+    if REPO_URL_RE.search(text) or any(u and u in text for u in raw_repos.get("urls", ())):
+        errs.append("aparece la URL de un repositorio")
+    return errs
+
+
+def validate(doc, raw_ids=(), raw_repos=None):
     """Lista de problemas; vacía si el documento es publicable."""
     errs = []
     text = json.dumps(doc, ensure_ascii=False)
@@ -103,6 +150,7 @@ def validate(doc, raw_ids=()):
             break
     if any(p.get("text") for p in doc.get("prompts", [])):
         errs.append("hay texto de prompts")
+    errs += validate_projects(doc, text, raw_repos or {})
     return errs
 
 
@@ -128,8 +176,8 @@ def main():
         server.METRICS_FILE, server.SALT_FILE = d / "metrics.jsonl", d / ".salt"
     if a.pricing:
         server.PRICING_FILE = Path(a.pricing).resolve()
-    doc, raw_ids = build(a.d_from, a.d_to)
-    errs = validate(doc, raw_ids)
+    doc, raw_ids, raw_repos = build(a.d_from, a.d_to)
+    errs = validate(doc, raw_ids, raw_repos)
     if errs:
         for e in errs:
             print("ERROR:", e, file=sys.stderr)

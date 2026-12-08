@@ -1,6 +1,9 @@
-// Preferencias del panel (localStorage) y forma de mostrar a los usuarios.
+// Preferencias del panel (localStorage) y forma de mostrar a usuarios y proyectos.
 const KEY = "iam.prefs";
-const DEFAULTS = { userDisplay: "pseudo" }; // "pseudo" | "email"
+const DEFAULTS = {
+  userDisplay: "pseudo",    // "pseudo" | "email"
+  projectDisplay: "pseudo", // "pseudo" | "real"
+};
 
 let prefs = { ...DEFAULTS };
 try { prefs = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* valores por defecto */ }
@@ -24,4 +27,13 @@ export function displayUser(pseudo, data) {
   if (!pseudo) return "—";
   if (prefs.userDisplay === "email") return data?.users?.[pseudo] || pseudo;
   return pseudo;
+}
+
+/** Nombre visible de un proyecto: ficticio o el del repositorio (el resumen público solo trae ficticios). */
+export function displayProject(pseudo, data) {
+  if (!pseudo) return "Sin proyecto";
+  const real = prefs.projectDisplay === "real" && data?.projects?.[pseudo];
+  if (!real) return pseudo;
+  // Dos repositorios distintos pueden llamarse igual (otro propietario): se distinguen.
+  return Object.values(data.projects).filter((n) => n === real).length > 1 ? `${real} (${pseudo})` : real;
 }

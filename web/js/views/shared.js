@@ -25,6 +25,11 @@ export function dailySeries(rows, days, { by, value = () => 1, kind = "model" } 
   });
 }
 
+/** Aviso del panel público junto a los desgloses por proyecto. */
+export function fictitiousNote() {
+  return h("p", { class: "muted", text: "Nombres de proyecto ficticios por privacidad" });
+}
+
 export function noData(ctx) {
   return h("section", { class: "card" }, h("div", { class: "empty-state" },
     h("h3", { text: "Todavía no hay consultas en este periodo" }),

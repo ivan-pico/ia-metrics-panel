@@ -23,7 +23,7 @@ Claude Code debe tener la telemetría activada en `~/.claude/settings.json` (la 
 ## Secciones
 
 - **Resumen**: KPIs (consultas, coste, tokens, caché, latencia, TTFT, sesiones, tiempo activo, líneas) y evolución diaria.
-- **Análisis extendido**: filtros por modelo/origen/sesión, desglose por modelo, latencias, coste por sesión, heatmap hora × día, herramientas, tabla de consultas exportable a CSV.
+- **Análisis extendido**: filtros por usuario/proyecto/modelo/origen/sesión, desglose por modelo, latencias, coste por sesión, heatmap hora × día, herramientas, tabla de consultas exportable a CSV.
 - **Previsión**: histórico + proyección lineal con banda del 80 %, cierre de mes/año.
 - **Prompts** (experimental): nube semántica, temas y palabras más usadas. Requiere `OTEL_LOG_USER_PROMPTS=1`.
 - **Colector**: estado, arrancar/pausar/reanudar/parar/reiniciar, rotar datos (se archivan en `data/archive/`, nunca se borran) y logs.
@@ -47,7 +47,7 @@ Claude Code debe tener la telemetría activada en `~/.claude/settings.json` (la 
 
 ## Exportación y publicación (summary.json)
 
-- `export_summary.py` reutiliza `server.py` y escribe `summary.json` con la misma forma que `/api/data`, pero seudonimizado: sin email ni IDs de cuenta, organización o usuario; `users` mapea seudónimo → seudónimo; sesiones y `prompt_id` se sustituyen por hashes con la sal local; se vacían el texto de los prompts y el texto libre de los errores. Antes de escribir, un validador comprueba que no queda ningún email, UUID, ID de cuenta/organización ni identificador real conocido; si falla, sale con error y no escribe nada. `./export_summary.py --validate summary.json` valida un fichero existente. Opciones: `--data-dir`, `--pricing`, `--from`, `--to`, `-o`.
+- `export_summary.py` reutiliza `server.py` y escribe `summary.json` con la misma forma que `/api/data`, pero seudonimizado: sin email ni IDs de cuenta, organización o usuario; `users` mapea seudónimo → seudónimo y `projects` nombre ficticio → nombre ficticio (los repositorios se sustituyen por nombres de `projects.py`; la correspondencia queda en `data/projects.json` y nunca se publican nombre real, propietario ni URL); sesiones y `prompt_id` se sustituyen por hashes con la sal local; se vacían el texto de los prompts y el texto libre de los errores. Antes de escribir, un validador comprueba que no queda ningún email, UUID, ID de cuenta/organización ni identificador real conocido; si falla, sale con error y no escribe nada. `./export_summary.py --validate summary.json` valida un fichero existente. Opciones: `--data-dir`, `--pricing`, `--from`, `--to`, `-o`.
 - `publish_gist.sh` exporta, valida y sube con `gh gist edit <id> summary.json`. El ID va en `IA_METRICS_GIST_ID`; el Gist debe existir ya (el script no crea nada).
 - Cron local (cada 5 min; el raw del Gist se cachea 5 min), con `gh` autenticado:
 

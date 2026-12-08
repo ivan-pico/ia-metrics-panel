@@ -1,5 +1,6 @@
 # Datos de telemetría: contienen prompts, emails e IDs de cuenta
-data/
+# Sin barra final: también ignora un enlace simbólico "data" (worktrees)
+data
 __pycache__/
 *.pyc
 *.log

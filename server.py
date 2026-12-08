@@ -20,6 +20,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
+import projects
+
 BASE = Path(__file__).resolve().parent
 WEB = BASE / "web"
 DATA = BASE / "data"
@@ -165,14 +167,31 @@ def clean(attrs):
     return {k: v for k, v in attrs.items() if k not in PRIVATE_ATTRS}
 
 
-def parse_logs(path, users, meta):
-    """meta: seudónimo → {plan, plan_ts, first}: plan detectado (anthropic.plan) y primer día visto."""
+def project_of(a, repos, ts):
+    """Clave del repositorio de un registro (o None); anota nombre, propietario, URL y primer ts."""
+    key = projects.repo_key(a)
+    if key is None:
+        return None
+    r = repos.setdefault(key, {"name": str(a["vcs.repository.name"]).strip(), "first": ts,
+                               "owners": set(), "urls": set()})
+    r["first"] = min(r["first"], ts)
+    if a.get("vcs.owner.name"):
+        r["owners"].add(str(a["vcs.owner.name"]))
+    if a.get("vcs.repository.url.full"):
+        r["urls"].add(str(a["vcs.repository.url.full"]))
+    return key
+
+
+def parse_logs(path, users, meta, repos):
+    """meta: seudónimo → {plan, plan_ts, first}: plan detectado (anthropic.plan) y primer día visto.
+    Las filas llevan en "project" la clave real del repositorio: load_all la sustituye."""
     requests, prompts, tools, errors = [], [], [], []
     for doc in iter_jsonl(path):
         for rl in doc.get("resourceLogs", []):
             for sl in rl.get("scopeLogs", []):
                 for rec in sl.get("logRecords", []):
                     a = attrs_to_dict(rec.get("attributes"))
+                    res = attrs_to_dict((rl.get("resource") or {}).get("attributes"))
                     name = a.get("event.name") or (rec.get("body") or {}).get("stringValue", "")
                     name = name.replace("claude_code.", "")
                     dt = iso_to_dt(a.get("event.timestamp")) or ns_to_dt(rec.get("timeUnixNano"))
@@ -181,6 +200,7 @@ def parse_logs(path, users, meta):
                     ts = dt.isoformat(timespec="seconds")
                     sid = a.get("session.id")
                     user = user_of(a, users)
+                    project = project_of({**res, **a}, repos, ts)
                     um = meta.setdefault(user, {"plan": None, "plan_ts": "", "first": ts[:10]})
                     if ts[:10] < um["first"]:
                         um["first"] = ts[:10]
@@ -206,6 +226,7 @@ def parse_logs(path, users, meta):
                             "prompt_id": a.get("prompt.id"),
                             "speed": a.get("speed"),
                             "user": user,
+                            "project": project,
                         })
                     elif name == "api_error":
                         errors.append({
@@ -213,6 +234,7 @@ def parse_logs(path, users, meta):
                             "status": a.get("status_code"), "error": a.get("error"),
                             "duration_ms": num(a.get("duration_ms")),
                             "user": user,
+                            "project": project,
                         })
                     elif name == "user_prompt":
                         text = a.get("prompt")
@@ -223,6 +245,7 @@ def parse_logs(path, users, meta):
                             "length": int(num(a.get("prompt_length"))),
                             "text": text,
                             "user": user,
+                            "project": project,
                         })
                     elif name in ("tool_result", "tool_decision"):
                         tools.append({
@@ -233,6 +256,7 @@ def parse_logs(path, users, meta):
                             "source": a.get("source"),
                             "duration_ms": num(a.get("duration_ms"), None),
                             "user": user,
+                            "project": project,
                         })
     return requests, prompts, tools, errors
 
@@ -256,7 +280,7 @@ def new_day():
     }
 
 
-def parse_metrics(path, users):
+def parse_metrics(path, users, repos):
     """Agrega las métricas (temporalidad delta) por día local, en total y por usuario."""
     daily, by_user = {}, {}
     for doc in iter_jsonl(path):
@@ -272,7 +296,9 @@ def parse_metrics(path, users):
                         val = num(dp.get("asDouble", dp.get("asInt")))
                         a = attrs_to_dict(dp.get("attributes"))
                         day = dt.date().isoformat()
-                        user = user_of({**attrs_to_dict((rm.get("resource") or {}).get("attributes")), **a}, users)
+                        full = {**attrs_to_dict((rm.get("resource") or {}).get("attributes")), **a}
+                        user = user_of(full, users)
+                        project_of(full, repos, dt.isoformat(timespec="seconds"))  # solo para el orden de aparición
                         for d in (daily.setdefault(day, new_day()),
                                   by_user.setdefault(user, {}).setdefault(day, new_day())):
                             add_metric(d, name, a, val)
@@ -314,12 +340,16 @@ def load_all():
     with _cache_lock:
         if _cache["key"] == key:
             return _cache["value"]
-        users, meta = {}, {}
-        requests, prompts, tools, errors = parse_logs(LOGS_FILE, users, meta)
-        daily, by_user = parse_metrics(METRICS_FILE, users)
+        users, meta, repos = {}, {}, {}
+        requests, prompts, tools, errors = parse_logs(LOGS_FILE, users, meta, repos)
+        daily, by_user = parse_metrics(METRICS_FILE, users, repos)
+        pseudo = projects.assign(DATA, {k: r["first"] for k, r in repos.items()})
+        for row in (*requests, *prompts, *tools, *errors):
+            row["project"] = pseudo.get(row["project"])
         value = {"requests": requests, "prompts": prompts, "tools": tools,
                  "errors": errors, "metrics_daily": daily, "metrics_daily_by_user": by_user,
-                 "users": users, "meta": meta}
+                 "users": users, "meta": meta, "repos": repos,
+                 "projects": {pseudo[k]: r["name"] for k, r in repos.items()}}
         _cache.update(key=key, value=value)
         return value
 
@@ -396,6 +426,8 @@ def api_data(qs):
                                   for u, days in data["metrics_daily_by_user"].items()},
         # Seudónimo → identificador real (email si existe). Solo sale hacia 127.0.0.1.
         "users": data["users"],
+        # Nombre ficticio → nombre del repositorio. Igual que users: solo hacia 127.0.0.1.
+        "projects": data["projects"],
         "billing": billing_summary(pricing, modes, meta, reqs, filt(data["errors"]), d_from, d_to, t_day),
         "pricing_meta": {
             "unpriced_models": sorted({r["model"] for r in reqs if r["price_fallback"]}),
