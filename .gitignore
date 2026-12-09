@@ -8,3 +8,5 @@ __pycache__/
 pricing.json.bak
 *.tmp
 summary.json
+
+*.bak
