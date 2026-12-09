@@ -10,3 +10,5 @@ pricing.json.bak
 summary.json
 
 *.bak
+.claude/worktrees/
+.claude/settings*.json
