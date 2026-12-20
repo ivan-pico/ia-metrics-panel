@@ -7,6 +7,7 @@ bytes), agrupa por (tarea, sesión, agente, modelo) y envía un POST por grupo a
 pendiente que se reprocesa tal cual si el envío se interrumpe.
 """
 import argparse
+import fcntl
 import json
 import re
 import sys
@@ -292,6 +293,23 @@ def run(args, poster=post_usage, out=sys.stdout):
             return 1
         return 0
 
+    # Un solo proceso a la vez (varias sesiones pueden terminar a la vez).
+    lock_path = Path(str(args.state_file) + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock = open(lock_path, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("Otra ejecución en curso; se recogerá en la siguiente", file=out)
+        lock.close()
+        return 0
+    try:
+        return _run_incremental(args, log, resolver, poster, out)
+    finally:
+        lock.close()
+
+
+def _run_incremental(args, log, resolver, poster, out):
     state = load_state(args.state_file)
     size = log.stat().st_size
     if state["offset"] > size or (state["pending"] and state["pending"]["end"] > size):

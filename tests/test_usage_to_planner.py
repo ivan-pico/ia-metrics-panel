@@ -237,6 +237,19 @@ class TestRun(Base):
         r = u.TaskResolver(str(self.tasks), str(self.proj))
         self.assertEqual(r.agent_task(S1, "ag9"), "ZZZ-7")
 
+    def test_bloqueo_otra_ejecucion(self):
+        import fcntl
+        self.task(S1, "ZZZ-1")
+        self.write(line(rec(S1)))
+        with open(str(self.d / "state.json") + ".lock", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            rc, out = self.run_()
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.calls, [])
+        self.assertIn("Otra ejecución", out)
+        rc, _ = self.run_()
+        self.assertEqual(len(self.calls), 1)
+
     def test_sin_tarea_no_se_envia(self):
         self.write(line(rec(S2)))
         rc, out = self.run_()
