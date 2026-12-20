@@ -44,7 +44,9 @@ Claude Code debe tener la telemetría activada en `~/.claude/settings.json` (la 
 
 - Hilo principal: tarea en `~/.claude/tareas/<session_id>` (`--tasks-dir`). Subagente: primera clave `ABC-12` del encargo en `~/.claude/projects/*/<session>/subagents/agent-<id>.jsonl` (`--projects-dir`); si no hay, la de la sesión. Sin tarea: no se envía y se cuenta en la salida.
 - Agrupa por (tarea, sesión, agente o `main`, modelo). Incremental e idempotente: offset en `data/usage_state.json`, lote pendiente reprocesado con el mismo `run_id`, rotación detectada. Si un envío falla, no avanza y sale con código 1.
-- `--dry-run` no usa red ni toca el estado; `--session`, `--since`, `--until` (ISO) leen el fichero entero y no tocan el estado.
+- `--dry-run` no usa red ni toca el estado; `--session`, `--since`, `--until` (ISO) leen el fichero entero y no tocan el estado. Para enviar con filtros hace falta `--until` (el `run_id` sale de los filtros y repetir no duplica).
+- Un bloqueo (`data/usage_state.json.lock`) evita dos ejecuciones a la vez.
+- Se ejecuta con un hook `Stop` global de Claude Code, en segundo plano; la salida va a `data/usage_hook.log`. Para que el hook funcione, la copia de trabajo debe estar en una rama que contenga el script.
 - Tests: `python3 -m unittest discover -s tests`.
 
 ## Privacidad
