@@ -38,6 +38,15 @@ Claude Code debe tener la telemetría activada en `~/.claude/settings.json` (la 
 | POST | `/api/collector/{start,stop,pause,unpause,restart,rotate}` |
 | GET | `/api/settings` |
 
+## Consumo por tarea del planner
+
+`usage_to_planner.py` (stdlib) imputa el consumo de `data/logs.jsonl` a tareas del planner y lo envía a `POST /api/tasks/<CLAVE>/usage` (clave en `~/.config/personalplanner/apiKey`, nunca se imprime).
+
+- Hilo principal: tarea en `~/.claude/tareas/<session_id>` (`--tasks-dir`). Subagente: primera clave `ABC-12` del encargo en `~/.claude/projects/*/<session>/subagents/agent-<id>.jsonl` (`--projects-dir`); si no hay, la de la sesión. Sin tarea: no se envía y se cuenta en la salida.
+- Agrupa por (tarea, sesión, agente o `main`, modelo). Incremental e idempotente: offset en `data/usage_state.json`, lote pendiente reprocesado con el mismo `run_id`, rotación detectada. Si un envío falla, no avanza y sale con código 1.
+- `--dry-run` no usa red ni toca el estado; `--session`, `--since`, `--until` (ISO) leen el fichero entero y no tocan el estado.
+- Tests: `python3 -m unittest discover -s tests`.
+
 ## Privacidad
 
 - El servidor solo escucha en `127.0.0.1` y rechaza peticiones con `Host`/`Origin` ajenos.
