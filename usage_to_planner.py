@@ -269,9 +269,15 @@ def run(args, poster=post_usage, out=sys.stdout):
         report(groups, none, args.dry_run, out)
         if args.dry_run or not filtered:
             return 0
+        if not until:
+            print("Con filtros, enviar exige --until (tramo fijo, run_id estable)", file=out)
+            return 2
+        # run_id según los filtros, no según el tamaño del fichero: repetir no duplica.
+        label = f"f{args.since or ''}~{args.until}"
         key = read_key(args.key_file)
         try:
-            send_batch(build_payloads(groups, start, end), key, poster, out)
+            sent, dup = send_batch(build_payloads(groups, label, ""), key, poster, out)
+            print(f"enviados {sent}, duplicados {dup}", file=out)
         except Exception as e:  # noqa: BLE001
             print(f"Error de envío: {type(e).__name__}", file=out)
             return 1

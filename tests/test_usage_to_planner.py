@@ -209,6 +209,24 @@ class TestRun(Base):
         self.assertNotIn("ZZZ-2", out)
         self.assertFalse((self.d / "state.json").exists())
 
+    def test_filtros_envio_exige_until(self):
+        self.task(S1, "ZZZ-1")
+        self.write(line(rec(S1, ts="2030-01-01T10:00:00Z")))
+        rc, _ = self.run_(session=S1)
+        self.assertEqual(rc, 2)
+        self.assertEqual(self.calls, [])
+
+    def test_filtros_run_id_estable_aunque_crezca_el_fichero(self):
+        self.task(S1, "ZZZ-1")
+        self.write(line(rec(S1, ts="2030-01-01T10:00:00Z")))
+        self.run_(session=S1, until="2030-01-02T00:00:00Z")
+        self.write(line(rec(S1, ts="2030-03-01T10:00:00Z")))
+        self.run_(session=S1, until="2030-01-02T00:00:00Z")
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.calls[0][1]["run_id"], self.calls[1][1]["run_id"])
+        self.assertEqual(self.calls[0][1]["input_tokens"], self.calls[1][1]["input_tokens"])
+        self.assertFalse((self.d / "state.json").exists())
+
     def test_sin_tarea_no_se_envia(self):
         self.write(line(rec(S2)))
         rc, out = self.run_()
