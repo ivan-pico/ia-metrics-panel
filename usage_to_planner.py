@@ -139,11 +139,20 @@ class TaskResolver:
 
     @staticmethod
     def _first_key(path):
+        # El encargo es el primer mensaje de usuario; antes puede haber adjuntos.
+        msg = ""
         try:
             with open(path, "r", encoding="utf-8") as f:
-                first = f.readline()
-            msg = json.loads(first).get("message", {}).get("content", "")
-        except (OSError, ValueError, AttributeError):
+                for _, raw in zip(range(50), f):
+                    try:
+                        rec = json.loads(raw)
+                    except ValueError:
+                        continue
+                    m = rec.get("message") if isinstance(rec, dict) else None
+                    if isinstance(m, dict) and m.get("role") == "user":
+                        msg = m.get("content", "")
+                        break
+        except OSError:
             return None
         if isinstance(msg, list):
             msg = " ".join(b.get("text", "") for b in msg if isinstance(b, dict))

@@ -227,6 +227,16 @@ class TestRun(Base):
         self.assertEqual(self.calls[0][1]["input_tokens"], self.calls[1][1]["input_tokens"])
         self.assertFalse((self.d / "state.json").exists())
 
+    def test_subagente_encargo_tras_adjuntos(self):
+        self.task(S1, "ZZZ-1")
+        p = self.proj / "proj-x" / S1 / "subagents"
+        p.mkdir(parents=True, exist_ok=True)
+        (p / "agent-ag9.jsonl").write_text(
+            json.dumps({"type": "attachment"}) + "\n" + json.dumps({"type": "attachment"}) + "\n"
+            + json.dumps({"type": "user", "message": {"role": "user", "content": "Tarea ZZZ-7: algo"}}) + "\n")
+        r = u.TaskResolver(str(self.tasks), str(self.proj))
+        self.assertEqual(r.agent_task(S1, "ag9"), "ZZZ-7")
+
     def test_sin_tarea_no_se_envia(self):
         self.write(line(rec(S2)))
         rc, out = self.run_()
