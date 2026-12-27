@@ -136,15 +136,16 @@ export const CONCEPTS = [
   // ---------------------------------------------------------------- Coste y tokens
   {
     id: "coste", section: "coste", term: "Coste",
-    short: "El panel distingue el valor equivalente API (tokens × tabla de precios) del coste real (lo que se paga: cuota de suscripción o consumo por API).",
+    short: "El panel distingue el valor equivalente API (el coste que calcula Claude Code) del coste real (lo que se paga: cuota de suscripción o consumo por API).",
     body: [
-      { p: "Cada evento api_request trae los tokens de la consulta (entrada, salida, lectura y escritura de caché) y cost_usd, el coste que estima Claude Code. El panel calcula su propio coste con la tabla de precios de Ajustes y lo usa en todas las vistas." },
+      { p: "Cada evento api_request trae los tokens de la consulta (entrada, salida, lectura y escritura de caché) y cost_usd, el coste que estima Claude Code. El panel usa cost_usd en todas las vistas." },
       { h: "Dos cifras distintas" },
       { list: [
         "Valor equivalente API: lo que costaría ese uso pagando por tokens. Es la cifra de las gráficas de coste por día, modelo o sesión.",
         "Coste real: lo que se paga de verdad. Para quien tiene suscripción es la cuota prorrateada; para quien paga por API, el valor equivalente API.",
       ] },
-      { h: "Cómo se calcula el valor de una consulta" },
+      { h: "Cuándo se usa la tabla de precios" },
+      { p: "Solo si el evento no trae cost_usd. Entonces se calcula así:" },
       { list: [
         "Tokens de entrada × precio de entrada + tokens de salida × precio de salida.",
         "Lectura de caché × precio de lectura.",
@@ -153,28 +154,27 @@ export const CONCEPTS = [
         "Si el prompt (entrada + caché) supera el umbral de contexto largo del modelo, se usa el tramo caro. Hoy solo lo tiene Claude Haiku 5.5, por encima de 100 000 tokens.",
         "En modo rápido (speed = fast) se multiplica por el factor del modelo.",
       ] },
-      { h: "Cuándo se usa el cálculo de Claude Code" },
-      { p: "Si el modelo no está en la tabla o le falta algún precio («sin confirmar»), esa consulta usa cost_usd de Claude Code. El análisis extendido lo marca en la columna Precio." },
+      { p: "Si además el modelo no está en la tabla o le falta algún precio («sin confirmar»), la consulta cuenta como 0 USD y el Resumen lo avisa. El análisis extendido indica el origen en la columna «Origen del coste»." },
       { h: "Limitaciones" },
       { list: [
         "No refleja descuentos, créditos incluidos en el plan, precios negociados ni el recargo de 1,1× por inferencia solo en EE. UU.",
-        "Bedrock y Vertex tienen sus propios precios: si se usan, cámbialos en Ajustes.",
+        "Es una estimación de Claude Code, no una factura. Cambiar precios en Ajustes no modifica las consultas que ya traen cost_usd.",
       ] },
     ],
   },
   {
     id: "valor-api", section: "coste", term: "Valor equivalente API",
-    short: "Lo que costaría el uso registrado pagando por tokens a precio de API, según la tabla de precios de Ajustes.",
+    short: "Lo que costaría el uso registrado pagando por tokens a precio de API, según el coste que calcula Claude Code.",
     body: [
-      { p: "Es la suma del coste calculado de cada consulta del rango (ver «Coste»). Responde a: «si todo esto se hubiera pagado por API, ¿cuánto sería?»." },
+      { p: "Es la suma del coste de cada consulta del rango (ver «Coste»). Responde a: «si todo esto se hubiera pagado por API, ¿cuánto sería?»." },
       { h: "Para qué sirve" },
       { list: [
         "Comparar usuarios, modelos y sesiones con la misma vara, tengan suscripción o no.",
         "Ver si una suscripción compensa: si el valor consumido supera la cuota, la suscripción sale a cuenta.",
         "Estimar el presupuesto si la empresa pasara a pagar por API.",
       ] },
-      { h: "Comparación con Claude Code" },
-      { p: "Con los precios oficiales coincide con la suma de cost_usd de Claude Code. Si cambias precios en Ajustes, la diferencia se ve en la columna «Coste (Claude Code)» del análisis extendido." },
+      { h: "De dónde sale" },
+      { p: "Es la suma de cost_usd de Claude Code. Solo las consultas sin ese dato se calculan con la tabla de precios de Ajustes." },
     ],
   },
   {
@@ -200,7 +200,7 @@ export const CONCEPTS = [
   },
   {
     id: "precios-modelo", section: "coste", term: "Precios por modelo",
-    short: "Tabla en USD por millón de tokens (entrada, salida, lectura y escritura de caché) que el panel usa para calcular el valor de cada consulta.",
+    short: "Tabla en USD por millón de tokens (entrada, salida, lectura y escritura de caché) que el panel usa como respaldo en las consultas que llegan sin el coste de Claude Code.",
     body: [
       { p: "Se edita en Ajustes y se guarda en el servidor, en pricing.json, para que todo el que use el panel vea las mismas cifras. Los valores oficiales están en pricing.defaults.json y se pueden restaurar con un botón." },
       { h: "Columnas" },
@@ -216,7 +216,7 @@ export const CONCEPTS = [
         "Oficial: igual que pricing.defaults.json.",
         "Modificado: se ha cambiado algún precio (por ejemplo, un precio negociado o de Bedrock).",
         "Propio: modelo que no está en los precios oficiales.",
-        "Sin confirmar: falta algún precio. Ese modelo usa cost_usd de Claude Code.",
+        "Sin confirmar: falta algún precio. La tabla no se usa para ese modelo.",
       ] },
       { h: "Origen de los precios oficiales" },
       { p: "Página de precios de Anthropic (platform.claude.com/docs/en/about-claude/pricing), consultada el 5 de diciembre de 2026. Cada fila guarda su fuente y fecha." },
@@ -395,7 +395,7 @@ export const CONCEPTS = [
       { list: [
         "Con menos de 7 días de datos la previsión es solo orientativa; el panel lo avisa.",
         "Una recta no capta estacionalidad (fines de semana, vacaciones) ni cambios bruscos, como incorporar un equipo nuevo.",
-        "Hereda las limitaciones del coste: el valor equivalente API usa la tabla de precios, y el coste real suma las cuotas prorrateadas día a día, también los días sin uso.",
+        "Hereda las limitaciones del coste: el valor equivalente API es una estimación de Claude Code, y el coste real suma las cuotas prorrateadas día a día, también los días sin uso.",
       ] },
     ],
   },

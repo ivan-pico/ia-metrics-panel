@@ -154,7 +154,7 @@ export default {
           { key: "total", label: "Tokens total", num: true, value: tokTotal, format: fmt.int },
           { key: "cost", label: "Valor API", num: true, format: fmt.usd },
           { key: "cost_cc", label: "Coste (Claude Code)", num: true, format: fmt.usd },
-          { key: "priceSrc", label: "Precio", value: (r) => (r.price_fallback ? "Claude Code" : "Tabla") },
+          { key: "priceSrc", label: "Origen del coste", value: (r) => ({ claude_code: "Claude Code", table: "Tabla" }[r.price_source] || "Sin precio") },
           { key: "duration_ms", label: "Duración", num: true, format: fmt.ms },
           { key: "ttft_ms", label: "TTFT", num: true, format: fmt.ms },
         ],

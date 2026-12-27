@@ -74,6 +74,6 @@ Cambia colores, tipografía, radios y espaciado en `web/css/theme.css` (tema cla
 
 - `pricing.defaults.json`: precios oficiales de Anthropic en USD (modelos por millón de tokens y cuotas de los planes), con fuente y fecha de consulta.
 - `pricing.json`: tabla en uso. Se edita desde **Ajustes** (o a mano) y la valida `PUT /api/pricing`; cada guardado deja copia en `pricing.json.bak`.
-- **Valor equivalente API**: tokens × tabla de precios. Si un modelo no tiene precio, se usa el `cost_usd` de Claude Code.
+- **Valor equivalente API**: el `cost_usd` que envía Claude Code en cada consulta. Solo si falta se calcula como tokens × tabla de precios.
 - **Coste real**: cuota del plan prorrateada (mensual × 12 / 365 por día, desde el primer día con datos del usuario) o, si paga por API, el valor de sus consultas.
 - El modo de cada usuario se deduce de `anthropic.plan` y se puede fijar en Ajustes. En `pricing.json` solo se guardan seudónimos, nunca emails.

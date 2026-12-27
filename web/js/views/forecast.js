@@ -135,7 +135,7 @@ export default {
       h("p", { style: { margin: 0, fontSize: "var(--fs-sm)", color: "var(--text-2)" } },
         "Regresión lineal por mínimos cuadrados sobre el valor diario del histórico elegido (los días sin uso cuentan como 0). ",
         "La banda es un intervalo de predicción aproximado del 80 % basado en el error residual. ",
-        "Valor API: tokens × tabla de precios de Ajustes. ",
+        "Valor API: coste que envía Claude Code en cada consulta (tabla de precios de Ajustes si falta). ",
         "Coste real: cuota de suscripción prorrateada cada día (también los días sin uso) más el consumo de quien paga por API. ",
         "Por eso, con solo suscripciones, el coste real previsto es casi plano.", " ", infoTip("prevision")));
 

@@ -218,7 +218,7 @@ def parse_logs(path, users, meta, repos):
                             # Desglose de escritura en caché por duración (None si no viene).
                             "cache_5m": None if a.get("cache_creation_5m_tokens") is None else int(num(a.get("cache_creation_5m_tokens"))),
                             "cache_1h": None if a.get("cache_creation_1h_tokens") is None else int(num(a.get("cache_creation_1h_tokens"))),
-                            "cost_cc": num(a.get("cost_usd")),
+                            "cost_cc": num(a.get("cost_usd"), None),  # None si no viene
                             "duration_ms": num(a.get("duration_ms")),
                             "ttft_ms": num(a.get("ttft_ms"), None),
                             "session": sid,
@@ -375,17 +375,16 @@ def api_data(qs):
     data = load_all()
     pricing = load_pricing()
     t_day = date.today().isoformat()
-    # Coste de cada consulta con la tabla de precios (se recalcula en cada petición:
-    # un cambio de precios se ve al momento sin volver a leer los ficheros).
+    # Coste de cada consulta: el que envía Claude Code; la tabla de precios solo si falta.
     meta = data["meta"]
     modes = {u: user_billing(pricing, u, meta.get(u, {}).get("plan")) for u in data["users"]}
     priced = []
     for r in data["requests"]:
-        calc, fallback = price_request(pricing, r)
+        cost, source = price_request(pricing, r)
         b = modes.get(r["user"]) or {"mode": "api", "plan": None}
         plan = pricing["plans"].get(b["plan"] or "") or {}
         billed = b["mode"] == "api" or bool(plan.get("plus_api"))
-        priced.append({**r, "cost": calc, "price_fallback": fallback, "billed_api": billed})
+        priced.append({**r, "cost": cost, "cost_cc": r["cost_cc"] or 0.0, "price_source": source, "billed_api": billed})
     filt = lambda rows: [r for r in rows if in_range(r["ts"], d_from, d_to)]
     reqs = filt(priced)
 
@@ -431,7 +430,7 @@ def api_data(qs):
         "projects": data["projects"],
         "billing": billing_summary(pricing, modes, meta, reqs, filt(data["errors"]), d_from, d_to, t_day),
         "pricing_meta": {
-            "unpriced_models": sorted({r["model"] for r in reqs if r["price_fallback"]}),
+            "unpriced_models": sorted({r["model"] for r in reqs if r["price_source"] == "none"}),
             "plans": {k: {"label": v.get("label") or k, "monthly_usd": v.get("monthly_usd"), "plus_api": bool(v.get("plus_api"))}
                       for k, v in pricing["plans"].items()},
         },
@@ -585,17 +584,20 @@ def validate_pricing(doc):
 
 
 def price_request(pricing, r):
-    """Coste USD de una consulta con la tabla. Devuelve (coste, usó_cost_usd_de_Claude_Code)."""
+    """Coste USD de una consulta. Devuelve (coste, origen): "claude_code" si el evento trae cost_usd,
+    "table" si se calcula con la tabla de precios y "none" si no hay ni una cosa ni la otra."""
+    if r["cost_cc"] is not None:
+        return r["cost_cc"], "claude_code"
     m = pricing["models"].get(r["model"])
     if not m:
-        return r["cost_cc"], True
+        return 0.0, "none"
     tier = m
     lc = m.get("long_context")
     prompt_tokens = r["input"] + r["cache_read"] + r["cache_creation"]
     if lc and prompt_tokens > lc.get("threshold_tokens", 0):
         tier = lc
     if any(tier.get(f) is None for f in PRICE_FIELDS):
-        return r["cost_cc"], True  # precio sin confirmar
+        return 0.0, "none"  # precio sin confirmar
     if r.get("cache_5m") is not None or r.get("cache_1h") is not None:
         c5, c1 = r.get("cache_5m") or 0, r.get("cache_1h") or 0
     else:
@@ -604,7 +606,7 @@ def price_request(pricing, r):
             + c5 * tier["cache_write_5m"] + c1 * tier["cache_write_1h"]) / 1e6
     if r.get("speed") == "fast":
         cost *= m.get("fast_multiplier") or 1
-    return cost, False
+    return cost, "table"
 
 
 def user_billing(pricing, user, detected):
@@ -662,7 +664,7 @@ def billing_summary(pricing, modes, meta, reqs, errors, d_from, d_to, t_day):
         tot["api_billed"] += api_billed
     return {"users": out, "totals": tot,
             "method": "Cuota mensual × 12 / 365 por cada día del rango desde el primer día con datos del usuario hasta hoy; "
-                      "uso por API al precio de la tabla."}
+                      "uso por API con el coste que envía Claude Code (tabla de precios si falta)."}
 
 
 def pricing_payload():

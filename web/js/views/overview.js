@@ -89,7 +89,7 @@ export default {
     const unpriced = d.pricing_meta?.unpriced_models || [];
     const priceWarn = unpriced.length
       ? h("div", { class: "notice warning" }, h("span", { class: "ico", text: "!" }),
-          h("div", {}, h("p", {}, `Sin precio en la tabla: ${unpriced.join(", ")}. Para esos modelos se usa el coste que calcula Claude Code. `, infoTip("precios-modelo")),
+          h("div", {}, h("p", {}, `Consultas sin coste de Claude Code ni precio en la tabla: ${unpriced.join(", ")}. Cuentan como 0 USD. `, infoTip("precios-modelo")),
             h("p", {}, h("a", { href: "#settings", text: "Añadir precios en Ajustes" }))))
       : null;
 
