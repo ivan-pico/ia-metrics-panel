@@ -12,3 +12,5 @@ summary.json
 *.bak
 .claude/worktrees/
 .claude/settings*.json
+*.gpg
+clave-copias.txt

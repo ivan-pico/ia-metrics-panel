@@ -77,3 +77,11 @@ Cambia colores, tipografía, radios y espaciado en `web/css/theme.css` (tema cla
 - **Valor equivalente API**: el `cost_usd` que envía Claude Code en cada consulta. Solo si falta se calcula como tokens × tabla de precios.
 - **Coste real**: cuota del plan prorrateada (mensual × 12 / 365 por día, desde el primer día con datos del usuario) o, si paga por API, el valor de sus consultas.
 - El modo de cada usuario se deduce de `anthropic.plan` y se puede fijar en Ajustes. En `pricing.json` solo se guardan seudónimos, nunca emails.
+
+## Copia de seguridad de los datos
+
+`copia.sh` comprime la carpeta `data`, la cifra (gpg, AES256) y la sube como release `copia-AAAAMMDD-HHMMSS`; descarga lo subido para verificarlo y conserva las 4 últimas. Nunca sube datos en claro.
+
+- La lanza cada semana el temporizador de usuario `ia-metrics-copia.timer` (ficheros en `systemd/`, se copian a `~/.config/systemd/user/`). Registro: `journalctl --user -u ia-metrics-copia`.
+- La clave está fuera del repo, en `~/.config/ia-metrics/clave-copias.txt`. Sin ella las copias no se pueden abrir.
+- Recuperar: descarga el `.gpg` de la release y, en una carpeta vacía, `gpg -d ia-metrics-copia-*.tar.zst.gpg | tar --zstd -x`. El resultado es la carpeta `data`.

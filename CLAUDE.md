@@ -12,5 +12,5 @@ Panel de uso de Claude Code (OpenTelemetry). Arranque y estructura: `README.md`.
 
 ## Privacidad
 
-- Nunca subir `data/`, prompts, emails ni IDs de cuenta u organización. Lo publicable va seudonimizado y validado.
+- Nunca subir `data/`, prompts, emails ni IDs de cuenta u organización. Lo publicable va seudonimizado y validado. Única excepción: la copia cifrada de `copia.sh` (releases); la clave nunca va al repo.
 - Usa `<usuario>` en lugar de nombre, email, GitHub o IP.

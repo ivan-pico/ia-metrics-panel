@@ -1,0 +1,7 @@
+[Unit]
+Description=Copia cifrada semanal de los datos de ia-metrics
+
+[Service]
+Type=oneshot
+ExecStart=%h/Projects/ia-metrics/copia.sh
+TimeoutStartSec=15min
